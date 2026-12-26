@@ -98,7 +98,6 @@ fun InvoiceEditorScreen(
     onAddStockItem: (ItemEntity) -> Unit,
     onAddFreeLine: (String, Double, Double) -> Unit,
     onUpdateLineQty: (String, Double) -> Unit,
-    onUpdateLinePrice: (String, Double) -> Unit,
     onUpdateLineTotal: (String, Double) -> Unit,
     onToggleLineUnit: (String, Boolean) -> Unit,
     onRemoveLine: (String) -> Unit,
@@ -375,30 +374,30 @@ fun InvoiceEditorScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     LedgerField(
-                        value = freeName,
-                        onValueChange = { freeName = it },
-                        placeholder = "وصف البند الحر...",
+                        value = freeTotal,
+                        onValueChange = { freeTotal = it },
+                        placeholder = "الإجمالي",
+                        isNumeric = true,
                         modifier = Modifier
-                            .weight(1.8f)
-                            .testTag("invoice_free_name_input")
+                            .weight(0.95f)
+                            .testTag("invoice_free_total_input")
                     )
                     LedgerField(
                         value = freeQty,
                         onValueChange = { freeQty = it },
-                        placeholder = "كمية",
+                        placeholder = "الكمية",
                         isNumeric = true,
                         modifier = Modifier
                             .weight(0.75f)
                             .testTag("invoice_free_qty_input")
                     )
                     LedgerField(
-                        value = freeTotal,
-                        onValueChange = { freeTotal = it },
-                        placeholder = "إجمالي",
-                        isNumeric = true,
+                        value = freeName,
+                        onValueChange = { freeName = it },
+                        placeholder = "وصف البند الحر...",
                         modifier = Modifier
-                            .weight(0.95f)
-                            .testTag("invoice_free_total_input")
+                            .weight(1.8f)
+                            .testTag("invoice_free_name_input")
                     )
                 }
                 PosActionButton(
@@ -431,11 +430,11 @@ fun InvoiceEditorScreen(
                 .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
         ) {
             LedgerHeaderRow {
-                LedgerHeaderCell("الصنف", modifier = Modifier.weight(1.65f))
-                LedgerHeaderCell("كمية", modifier = Modifier.weight(0.72f), textAlign = TextAlign.Center)
-                LedgerHeaderCell("سعر", modifier = Modifier.weight(0.8f), textAlign = TextAlign.Center)
-                LedgerHeaderCell("إجمالي", modifier = Modifier.weight(0.9f), textAlign = TextAlign.Center)
-                Spacer(Modifier.width(34.dp))
+                LedgerHeaderCell("الإجمالي", modifier = Modifier.weight(0.95f), textAlign = TextAlign.Center)
+                LedgerHeaderCell("الكمية", modifier = Modifier.weight(0.7f), textAlign = TextAlign.Center)
+                LedgerHeaderCell("الصنف", modifier = Modifier.weight(1.5f), textAlign = TextAlign.Start)
+                LedgerHeaderCell("سعر الوحدة", modifier = Modifier.weight(0.85f), textAlign = TextAlign.Center)
+                LedgerHeaderCell("حذف", modifier = Modifier.width(48.dp), textAlign = TextAlign.Center)
             }
 
             if (draft.lines.isEmpty()) {
@@ -456,11 +455,11 @@ fun InvoiceEditorScreen(
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(draft.lines.withIndex().toList(), key = { it.value.id }) { (idx, line) ->
                         InvoiceLineRow(
+                            rowIndex = idx,
                             line = line,
                             isEven = idx % 2 == 1,
-                            onQtyChange = { onUpdateLineQty(line.id, it) },
-                            onPriceChange = { onUpdateLinePrice(line.id, it) },
                             onTotalChange = { onUpdateLineTotal(line.id, it) },
+                            onQtyChange = { onUpdateLineQty(line.id, it) },
                             onToggleUnit = { useMajor -> onToggleLineUnit(line.id, useMajor) },
                             onRemove = { onRemoveLine(line.id) }
                         )
@@ -584,27 +583,73 @@ fun InvoiceEditorScreen(
 
 @Composable
 private fun InvoiceLineRow(
+    rowIndex: Int,
     line: InvoiceLineDraft,
     isEven: Boolean,
-    onQtyChange: (Double) -> Unit,
-    onPriceChange: (Double) -> Unit,
     onTotalChange: (Double) -> Unit,
+    onQtyChange: (Double) -> Unit,
     onToggleUnit: (Boolean) -> Unit,
     onRemove: () -> Unit
 ) {
-    var qtyText by remember(line.id, line.qty) { mutableStateOf(Formatters.fmtQty(line.qty)) }
-    var priceText by remember(line.id, line.price) { mutableStateOf(Formatters.fmtPlain(line.price)) }
-    var totalText by remember(line.id, line.total) { mutableStateOf(Formatters.fmtPlain(line.total)) }
+    // Keep text local per row id and only resync on external model changes (e.g., barcode repeat or unit toggle)
+    // so users can smoothly type decimal values like "12." without cursor/text resets.
+    var totalText by remember(line.id) { mutableStateOf(Formatters.fmtPlain(line.total)) }
+    var qtyText by remember(line.id) { mutableStateOf(Formatters.fmtQty(line.qty)) }
 
+    if (kotlin.math.abs(Formatters.parseDouble(totalText) - line.total) > 0.001 &&
+        totalText.isNotEmpty() && !totalText.endsWith(".")
+    ) {
+        totalText = Formatters.fmtPlain(line.total)
+    }
+    if (kotlin.math.abs(Formatters.parseDouble(qtyText) - line.qty) > 0.0001 &&
+        qtyText.isNotEmpty() && !qtyText.endsWith(".")
+    ) {
+        qtyText = Formatters.fmtQty(line.qty)
+    }
+
+    // Strict RTL column order: 1. الإجمالي  2. الكمية  3. الصنف  4. سعر الوحدة (عرض فقط)  5. حذف
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (isEven) TableAltRow else SurfaceWhite)
-            .padding(start = 6.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(modifier = Modifier.weight(1.65f)) {
+        // 1) الإجمالي (Primary editable numeric input)
+        LedgerField(
+            value = totalText,
+            onValueChange = { raw ->
+                val sanitized = Formatters.sanitizeDecimalInput(raw)
+                totalText = sanitized
+                onTotalChange(Formatters.parseDouble(sanitized))
+            },
+            isNumeric = true,
+            textColor = HeaderBlue,
+            fontWeight = FontWeight.Bold,
+            minHeightDp = 38,
+            modifier = Modifier
+                .weight(0.95f)
+                .testTag("invoice_line_total_$rowIndex")
+        )
+
+        // 2) الكمية (Editable numeric input, default 1)
+        LedgerField(
+            value = qtyText,
+            onValueChange = { raw ->
+                val sanitized = Formatters.sanitizeDecimalInput(raw)
+                qtyText = sanitized
+                onQtyChange(Formatters.parseDouble(sanitized))
+            },
+            isNumeric = true,
+            minHeightDp = 38,
+            modifier = Modifier
+                .weight(0.7f)
+                .testTag("invoice_line_qty_$rowIndex")
+        )
+
+        // 3) الصنف (Item name + unit switcher or free tag)
+        Column(modifier = Modifier.weight(1.5f)) {
             Text(
                 text = line.name,
                 fontFamily = AmiriFontFamily,
@@ -643,42 +688,33 @@ private fun InvoiceLineRow(
             }
         }
 
-        LedgerField(
-            value = qtyText,
-            onValueChange = {
-                qtyText = it
-                onQtyChange(Formatters.parseDouble(it))
-            },
-            isNumeric = true,
-            minHeightDp = 36,
-            modifier = Modifier.weight(0.72f)
-        )
-        LedgerField(
-            value = priceText,
-            onValueChange = {
-                priceText = it
-                onPriceChange(Formatters.parseDouble(it))
-            },
-            isNumeric = true,
-            minHeightDp = 36,
-            modifier = Modifier.weight(0.8f)
-        )
-        LedgerField(
-            value = totalText,
-            onValueChange = {
-                totalText = it
-                onTotalChange(Formatters.parseDouble(it))
-            },
-            isNumeric = true,
-            textColor = HeaderBlue,
-            fontWeight = FontWeight.Bold,
-            minHeightDp = 36,
-            modifier = Modifier.weight(0.9f)
-        )
-        IconButton(onClick = onRemove) {
+        // 4) سعر الوحدة (Read-only auto-derived = الإجمالي ÷ الكمية)
+        Box(
+            modifier = Modifier
+                .weight(0.85f)
+                .background(SoftSlate, RoundedCornerShape(4.dp))
+                .border(0.8.dp, BorderSlate, RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            NumText(
+                text = Formatters.fmt(if (line.qty > 0.0) line.price else 0.0),
+                color = TextMain,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("invoice_line_price_$rowIndex")
+            )
+        }
+
+        // 5) حذف (Remove row button, 48dp min touch target via unsized IconButton)
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.testTag("invoice_line_delete_$rowIndex")
+        ) {
             Icon(
                 Icons.Filled.Close,
-                contentDescription = "إزالة الصنف",
+                contentDescription = "حذف السطر",
                 tint = DebtRed,
                 modifier = Modifier.size(18.dp)
             )

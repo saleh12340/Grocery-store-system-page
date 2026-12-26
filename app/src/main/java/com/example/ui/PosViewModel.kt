@@ -297,17 +297,23 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 d.lines.mapIndexed { idx, line ->
                     if (idx == existingIdx) {
                         val nextQty = Formatters.round3(line.qty + 1.0)
-                        line.copy(qty = nextQty, total = Formatters.round2(nextQty * line.price))
+                        val unitRate = if (line.price > 0.0) line.price else price
+                        val nextTotal = Formatters.round2(unitRate * nextQty)
+                        val derivedPrice = if (nextQty > 0.0) Formatters.round2(nextTotal / nextQty) else 0.0
+                        line.copy(qty = nextQty, total = nextTotal, price = derivedPrice)
                     } else line
                 }
             } else {
+                val initialQty = 1.0
+                val initialTotal = Formatters.round2(price * initialQty)
+                val derivedPrice = Formatters.round2(initialTotal / initialQty)
                 d.lines + InvoiceLineDraft(
                     itemId = item.id,
                     name = item.name,
-                    qty = 1.0,
-                    price = price,
+                    qty = initialQty,
+                    price = derivedPrice,
                     cost = item.buyPrice,
-                    total = price,
+                    total = initialTotal,
                     unitLabel = item.baseUnit.ifBlank { "حبة" },
                     factor = 1.0,
                     majorUnit = item.majorUnit,
@@ -371,22 +377,10 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         updateDraft { d ->
             val updatedLines = d.lines.map { l ->
                 if (l.id == lineId) {
-                    val safeQty = newQty.coerceAtLeast(0.0)
-                    l.copy(qty = safeQty, total = Formatters.round2(safeQty * l.price))
-                } else l
-            }
-            val temp = d.copy(lines = updatedLines)
-            val nextPaid = if (d.payType == PayTypes.CASH) temp.total else d.paid
-            temp.copy(paid = nextPaid)
-        }
-    }
-
-    fun updateDraftLinePrice(lineId: String, newPrice: Double) {
-        updateDraft { d ->
-            val updatedLines = d.lines.map { l ->
-                if (l.id == lineId) {
-                    val safePrice = newPrice.coerceAtLeast(0.0)
-                    l.copy(price = safePrice, total = Formatters.round2(l.qty * safePrice))
+                    val safeQty = if (newQty.isFinite()) newQty.coerceAtLeast(0.0) else 0.0
+                    // Keep total fixed as the primary input and derive unit price = total / qty (no div by zero)
+                    val derivedPrice = if (safeQty > 0.0) Formatters.round2(l.total / safeQty) else 0.0
+                    l.copy(qty = safeQty, price = derivedPrice)
                 } else l
             }
             val temp = d.copy(lines = updatedLines)
@@ -399,7 +393,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         updateDraft { d ->
             val updatedLines = d.lines.map { l ->
                 if (l.id == lineId) {
-                    val safeTotal = newTotal.coerceAtLeast(0.0)
+                    val safeTotal = if (newTotal.isFinite()) Formatters.round2(newTotal.coerceAtLeast(0.0)) else 0.0
                     val derivedPrice = if (l.qty > 0.0) Formatters.round2(safeTotal / l.qty) else 0.0
                     l.copy(total = safeTotal, price = derivedPrice)
                 } else l

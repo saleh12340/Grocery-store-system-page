@@ -272,7 +272,6 @@ private fun GroceryPosApp(vm: PosViewModel) {
                                 onAddStockItem = { vm.addStockItemToDraft(it) },
                                 onAddFreeLine = { n, q, t -> vm.addFreeLineToDraft(n, q, t) },
                                 onUpdateLineQty = { id, q -> vm.updateDraftLineQty(id, q) },
-                                onUpdateLinePrice = { id, p -> vm.updateDraftLinePrice(id, p) },
                                 onUpdateLineTotal = { id, t -> vm.updateDraftLineTotal(id, t) },
                                 onToggleLineUnit = { id, u -> vm.toggleDraftLineUnit(id, u) },
                                 onRemoveLine = { vm.removeDraftLine(it) },

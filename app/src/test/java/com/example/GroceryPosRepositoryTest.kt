@@ -237,4 +237,45 @@ class GroceryPosRepositoryTest {
         assertEquals(33.0, db.itemDao().getById("bk_it1")!!.qty, 0.001)
         assertEquals(75.0, db.partyDao().getById("bk_c1")!!.balance, 0.001)
     }
+
+    @Test
+    fun `invoice total-first editing derives unit price and guards division by zero`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.example.ui.PosViewModel(app)
+        vm.openNewInvoice(InvoiceTypes.SALE)
+
+        val item = ItemEntity(
+            id = "calc_item",
+            name = "زيت طبخ",
+            baseUnit = "حبة",
+            buyPrice = 80.0,
+            sellPrice = 100.0,
+            qty = 20.0
+        )
+        vm.addStockItemToDraft(item)
+        var line = vm.activeDraft.value!!.lines.single()
+        assertEquals(1.0, line.qty, 0.001)
+        assertEquals(100.0, line.total, 0.001)
+        assertEquals(100.0, line.price, 0.001)
+
+        // Change total to 300 with qty 1 => derived unit price = 300
+        vm.updateDraftLineTotal(line.id, 300.0)
+        line = vm.activeDraft.value!!.lines.single()
+        assertEquals(300.0, line.total, 0.001)
+        assertEquals(300.0, line.price, 0.001)
+        assertEquals(300.0, vm.activeDraft.value!!.total, 0.001)
+
+        // Change qty to 4 keeping total 300 => derived unit price = 75
+        vm.updateDraftLineQty(line.id, 4.0)
+        line = vm.activeDraft.value!!.lines.single()
+        assertEquals(4.0, line.qty, 0.001)
+        assertEquals(300.0, line.total, 0.001)
+        assertEquals(75.0, line.price, 0.001)
+
+        // Division-by-zero protection: qty = 0 => derived unit price = 0
+        vm.updateDraftLineQty(line.id, 0.0)
+        line = vm.activeDraft.value!!.lines.single()
+        assertEquals(0.0, line.qty, 0.001)
+        assertEquals(0.0, line.price, 0.001)
+    }
 }
