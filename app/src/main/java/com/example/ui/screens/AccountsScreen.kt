@@ -1,0 +1,195 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.SettingsEntity
+import com.example.data.TransactionEntity
+import com.example.data.TxTypes
+import com.example.ui.components.LedgerField
+import com.example.ui.components.LedgerHeaderCell
+import com.example.ui.components.LedgerHeaderRow
+import com.example.ui.components.NumText
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.BorderSlate
+import com.example.ui.theme.DebtRed
+import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.LedgerLine
+import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.TableAltRow
+import com.example.ui.theme.TextMain
+import com.example.ui.theme.TextMuted
+import com.example.util.Formatters
+
+@Composable
+fun AccountsScreen(
+    transactions: List<TransactionEntity>,
+    settings: SettingsEntity,
+    onBack: () -> Unit
+) {
+    BackHandler { onBack() }
+
+    var filter by remember { mutableStateOf("all") }
+    var search by remember { mutableStateOf("") }
+
+    val filtered = remember(transactions, filter, search) {
+        val q = Formatters.toEnDigits(search).trim().lowercase()
+        transactions.filter { t ->
+            val matchType = when (filter) {
+                "all" -> true
+                "invoice" -> t.type == TxTypes.INVOICE || t.type == TxTypes.OPENING
+                "payment" -> t.type == TxTypes.PAYMENT
+                "cash_in" -> t.cashDirection == "in" || t.type == TxTypes.CASH_IN
+                "cash_out" -> t.cashDirection == "out" || t.type == TxTypes.CASH_OUT
+                else -> true
+            }
+            val matchQ = q.isEmpty() ||
+                t.partyName.lowercase().contains(q) ||
+                t.note.lowercase().contains(q) ||
+                t.date.contains(q)
+            matchType && matchQ
+        }
+    }
+
+    val cashIn = remember(transactions) {
+        transactions.sumOf { t ->
+            if (t.cashDirection == "in") t.cashAmount.coerceAtLeast(0.0)
+            else if (t.type == TxTypes.CASH_IN) t.amount.coerceAtLeast(0.0)
+            else 0.0
+        }
+    }
+    val cashOut = remember(transactions) {
+        transactions.sumOf { t ->
+            if (t.cashDirection == "out") t.cashAmount.coerceAtLeast(0.0)
+            else if (t.type == TxTypes.CASH_OUT) kotlin.math.abs(t.amount.coerceAtMost(0.0))
+            else 0.0
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SurfaceWhite, RoundedCornerShape(6.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
+                .padding(vertical = 6.dp, horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Text("المقبوض النقدي", fontFamily = AmiriFontFamily, fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
+                NumText(Formatters.fmt(cashIn), color = IncomeGreen, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Text("المدفوع النقدي", fontFamily = AmiriFontFamily, fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
+                NumText(Formatters.fmt(cashOut), color = DebtRed, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Text("صافي الحركة (${settings.currency})", fontFamily = AmiriFontFamily, fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
+                val net = cashIn - cashOut
+                NumText(Formatters.fmt(net), color = if (net >= 0) IncomeGreen else DebtRed, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(
+                "all" to "الكل",
+                "invoice" to "مديونية",
+                "payment" to "دفعات",
+                "cash_in" to "قبض",
+                "cash_out" to "صرف"
+            ).forEach { (k, label) ->
+                val active = filter == k
+                Surface(
+                    onClick = { filter = k },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(5.dp),
+                    color = if (active) PrimaryBlue else SurfaceWhite,
+                    border = BorderStroke(1.dp, if (active) PrimaryBlue else BorderSlate)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text(label, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = if (active) SurfaceWhite else TextMain)
+                    }
+                }
+            }
+        }
+
+        LedgerField(value = search, onValueChange = { search = it }, placeholder = "ابحث بالاسم أو البيان أو التاريخ...")
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(SurfaceWhite, RoundedCornerShape(6.dp))
+                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+        ) {
+            LedgerHeaderRow {
+                LedgerHeaderCell("التاريخ", modifier = Modifier.weight(0.95f))
+                LedgerHeaderCell("الطرف", modifier = Modifier.weight(1.05f))
+                LedgerHeaderCell("البيان", modifier = Modifier.weight(1.4f))
+                LedgerHeaderCell("المبلغ", modifier = Modifier.weight(0.85f), textAlign = TextAlign.End)
+            }
+            if (filtered.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("لا توجد حركات مالية مسجلة", color = TextMuted, fontFamily = AmiriFontFamily)
+                }
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(filtered.withIndex().toList(), key = { it.value.id }) { (idx, t) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (idx % 2 == 1) TableAltRow else SurfaceWhite)
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NumText(t.date, fontSize = 10.5.sp, color = TextMuted, modifier = Modifier.weight(0.95f))
+                            Text(t.partyName.ifBlank { "نقدي" }, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.05f))
+                            Text(t.note, fontFamily = AmiriFontFamily, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.4f))
+                            NumText(
+                                text = (if (t.amount >= 0) "+" else "") + Formatters.fmt(t.amount),
+                                color = if (t.amount >= 0) DebtRed else IncomeGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(0.85f)
+                            )
+                        }
+                        HorizontalDivider(color = LedgerLine, thickness = 0.8.dp)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "دفتر البقالة",
+  "description": "نظام نقاط بيع ومحاسبة ومخزون متكامل للبقالة يعمل دون إنترنت مع طباعة حرارية ونسخ احتياطي",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

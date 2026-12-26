@@ -1,0 +1,240 @@
+package com.example
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.BackupManager
+import com.example.data.InvoiceEntity
+import com.example.data.InvoiceLineEntity
+import com.example.data.InvoiceTypes
+import com.example.data.ItemEntity
+import com.example.data.PartyEntity
+import com.example.data.PartyTypes
+import com.example.data.PayTypes
+import com.example.data.PosDatabase
+import com.example.data.PosException
+import com.example.data.PosRepository
+import com.example.util.Formatters
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class GroceryPosRepositoryTest {
+
+    private lateinit var db: PosDatabase
+    private lateinit var repo: PosRepository
+
+    @Before
+    fun setup() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, PosDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repo = PosRepository(db)
+    }
+
+    @After
+    fun teardown() {
+        db.close()
+    }
+
+    @Test
+    fun `arabic digits convert cleanly to english digits`() {
+        assertEquals("12345.67", Formatters.toEnDigits("١٢٣٤٥٫٦٧"))
+        assertEquals(1234.5, Formatters.parseDouble("١,٢٣٤٫٥"), 0.001)
+    }
+
+    @Test
+    fun `add item, purchase invoice increases stock, sale invoice deducts stock accurately`() = runTest {
+        repo.ensureDefaults()
+        val rice = ItemEntity(
+            id = "item_rice",
+            name = "أرز بسمتي",
+            barcode = "628100001",
+            baseUnit = "كيس",
+            majorUnit = "كرتون",
+            majorFactor = 10.0,
+            buyPrice = 100.0,
+            sellPrice = 130.0,
+            qty = 20.0,
+            minQty = 5.0
+        )
+        repo.saveItem(rice, isNew = true)
+
+        // Barcode lookup
+        val found = repo.findItemByBarcode("٦٢٨١٠٠٠٠١")
+        assertNotNull(found)
+        assertEquals("أرز بسمتي", found!!.name)
+
+        // Purchase 2 cartons (= 20 base units) => stock should be 40
+        val purchaseInv = InvoiceEntity(
+            id = "inv_p1",
+            number = "1",
+            type = InvoiceTypes.PURCHASE,
+            date = "2026-12-26",
+            payType = PayTypes.CASH,
+            subtotal = 2000.0,
+            total = 2000.0,
+            paid = 2000.0,
+            remaining = 0.0
+        )
+        val purchaseLine = InvoiceLineEntity(
+            id = "pl_1",
+            invoiceId = "inv_p1",
+            itemId = "item_rice",
+            name = "أرز بسمتي",
+            qty = 2.0,
+            price = 1000.0,
+            cost = 100.0,
+            total = 2000.0,
+            unitLabel = "كرتون",
+            factor = 10.0
+        )
+        repo.saveNewInvoice(purchaseInv, listOf(purchaseLine))
+        assertEquals(40.0, db.itemDao().getById("item_rice")!!.qty, 0.001)
+
+        // Sale with duplicate item rows (1 carton=10 + 3 base=3 => total 13 deducted) => stock should be 27
+        val saleInv = InvoiceEntity(
+            id = "inv_s1",
+            number = "1",
+            type = InvoiceTypes.SALE,
+            date = "2026-12-26",
+            payType = PayTypes.CASH,
+            subtotal = 1740.0,
+            total = 1740.0,
+            paid = 1740.0,
+            remaining = 0.0
+        )
+        val saleLines = listOf(
+            InvoiceLineEntity(
+                id = "sl_1", invoiceId = "inv_s1", itemId = "item_rice", name = "أرز بسمتي",
+                qty = 1.0, price = 1300.0, cost = 100.0, total = 1300.0, unitLabel = "كرتون", factor = 10.0
+            ),
+            InvoiceLineEntity(
+                id = "sl_2", invoiceId = "inv_s1", itemId = "item_rice", name = "أرز بسمتي",
+                qty = 3.0, price = 130.0, cost = 100.0, total = 390.0, unitLabel = "كيس", factor = 1.0
+            ),
+            // Inline free line inside sale invoice must NOT touch stock
+            InvoiceLineEntity(
+                id = "sl_3", invoiceId = "inv_s1", itemId = null, name = "كيس تغليف",
+                qty = 1.0, price = 50.0, cost = 0.0, total = 50.0, unitLabel = "حر", factor = 1.0
+            )
+        )
+        repo.saveNewInvoice(saleInv, saleLines)
+        assertEquals(27.0, db.itemDao().getById("item_rice")!!.qty, 0.001)
+
+        // Stock movements recorded properly
+        val moves = repo.observeMovementsForItem("item_rice").first()
+        assertEquals(3, moves.size) // initial + purchase + aggregated sale
+    }
+
+    @Test
+    fun `free invoice never alters stock and customer partial payment updates balance accurately`() = runTest {
+        repo.ensureDefaults()
+        repo.saveItem(
+            ItemEntity(id = "it1", name = "سكر", qty = 15.0, buyPrice = 50.0, sellPrice = 70.0),
+            isNew = true
+        )
+        repo.saveParty(
+            PartyEntity(id = "c1", type = PartyTypes.CUSTOMER, name = "أحمد علي", balance = 100.0),
+            isNew = true
+        )
+
+        // Free invoice must NOT affect stock
+        val freeInv = InvoiceEntity(
+            id = "inv_f1", number = "1", type = InvoiceTypes.FREE, date = "2026-12-26",
+            payType = PayTypes.PARTIAL, partyId = "c1", partyName = "أحمد علي",
+            subtotal = 500.0, total = 500.0, paid = 200.0, remaining = 300.0
+        )
+        repo.saveNewInvoice(
+            freeInv,
+            listOf(InvoiceLineEntity(id = "fl1", invoiceId = "inv_f1", itemId = null, name = "خدمة توصيل", qty = 1.0, price = 500.0, total = 500.0))
+        )
+        assertEquals(15.0, db.itemDao().getById("it1")!!.qty, 0.001)
+        assertEquals(400.0, db.partyDao().getById("c1")!!.balance, 0.001)
+
+        // Record customer payment of 150 => balance becomes 250
+        repo.recordPayment("c1", 150.0, "دفعة نقدية")
+        assertEquals(250.0, db.partyDao().getById("c1")!!.balance, 0.001)
+    }
+
+    @Test
+    fun `delete invoice reverses stock and balance and duplicate save is rejected`() = runTest {
+        repo.ensureDefaults()
+        repo.saveItem(ItemEntity(id = "it_tea", name = "شاي", qty = 10.0, buyPrice = 20.0, sellPrice = 30.0), true)
+        repo.saveParty(PartyEntity(id = "cust_1", type = PartyTypes.CUSTOMER, name = "سالم", balance = 0.0), true)
+
+        val inv = InvoiceEntity(
+            id = "inv_dup", number = "1", type = InvoiceTypes.SALE, date = "2026-12-26",
+            payType = PayTypes.CREDIT, partyId = "cust_1", partyName = "سالم",
+            subtotal = 120.0, total = 120.0, paid = 0.0, remaining = 120.0
+        )
+        val line = InvoiceLineEntity(id = "l_dup", invoiceId = "inv_dup", itemId = "it_tea", name = "شاي", qty = 4.0, price = 30.0, total = 120.0)
+        repo.saveNewInvoice(inv, listOf(line))
+        assertEquals(6.0, db.itemDao().getById("it_tea")!!.qty, 0.001)
+        assertEquals(120.0, db.partyDao().getById("cust_1")!!.balance, 0.001)
+
+        // Duplicate ID save must fail
+        var dupFailed = false
+        try {
+            repo.saveNewInvoice(inv, listOf(line))
+        } catch (_: PosException) {
+            dupFailed = true
+        }
+        assertTrue(dupFailed)
+
+        // Cannot delete item linked to invoice
+        var itemDelFailed = false
+        try {
+            repo.deleteItemSafely("it_tea")
+        } catch (_: PosException) {
+            itemDelFailed = true
+        }
+        assertTrue(itemDelFailed)
+
+        // Deleting invoice reverses stock and balance completely
+        repo.deleteInvoice("inv_dup")
+        assertEquals(10.0, db.itemDao().getById("it_tea")!!.qty, 0.001)
+        assertEquals(0.0, db.partyDao().getById("cust_1")!!.balance, 0.001)
+    }
+
+    @Test
+    fun `backup export and atomic restore preserve all data and reject corrupted files`() = runTest {
+        repo.ensureDefaults()
+        repo.saveItem(ItemEntity(id = "bk_it1", name = "حليب", barcode = "111222", qty = 33.0, buyPrice = 10.0, sellPrice = 15.0), true)
+        repo.saveParty(PartyEntity(id = "bk_c1", type = PartyTypes.CUSTOMER, name = "خالد", balance = 75.0), true)
+
+        val exported = BackupManager.exportJson(db)
+        assertTrue(exported.contains("حليب"))
+
+        // Corrupt JSON must NOT wipe existing database
+        var failed = false
+        try {
+            BackupManager.importJson(db, "{not valid json")
+        } catch (_: PosException) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertEquals(1, db.itemDao().getAll().size)
+
+        // Clear DB and restore cleanly
+        db.itemDao().clear()
+        db.partyDao().clear()
+        assertEquals(0, db.itemDao().getAll().size)
+
+        val restoredCount = BackupManager.importJson(db, exported)
+        assertTrue(restoredCount >= 2)
+        assertEquals(33.0, db.itemDao().getById("bk_it1")!!.qty, 0.001)
+        assertEquals(75.0, db.partyDao().getById("bk_c1")!!.balance, 0.001)
+    }
+}

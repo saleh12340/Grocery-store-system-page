@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">دفتر البقالة</string>
+    <string name="default_store_name">بقالة الأمانة</string>
+    <string name="default_currency">ر.ي</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_sale">بيع</string>
+    <string name="nav_purchase">شراء</string>
+    <string name="nav_items">الأصناف</string>
+    <string name="nav_reports">التقارير</string>
+    <string name="status_offline_local">محلي</string>
+    <string name="cd_home_button">العودة إلى الرئيسية</string>
+    <string name="cd_back_button">رجوع</string>
+    <string name="cd_print_invoice">طباعة الفاتورة</string>
+    <string name="cd_share_invoice">مشاركة الفاتورة</string>
+    <string name="cd_edit_item">تعديل</string>
+    <string name="cd_delete_item">حذف</string>
+    <string name="cd_move_up">تحريك للأعلى</string>
+    <string name="cd_move_down">تحريك للأسفل</string>
+</resources>
