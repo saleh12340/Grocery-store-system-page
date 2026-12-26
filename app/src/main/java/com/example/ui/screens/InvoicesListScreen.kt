@@ -111,7 +111,7 @@ fun InvoicesListScreen(
                 Surface(
                     onClick = { filterType = key },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(5.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (active) PrimaryBlue else SurfaceWhite,
                     border = BorderStroke(1.dp, if (active) PrimaryBlue else BorderSlate)
                 ) {
@@ -139,8 +139,8 @@ fun InvoicesListScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
                 LedgerHeaderCell("رقم", modifier = Modifier.weight(0.55f))
@@ -226,7 +226,7 @@ fun InvoicesListScreen(
             title = { Text("حذف الفاتورة #${inv.number}", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "سيتم حذف الفاتورة وعكس أثرها على المخزون وحساب الطرف المرتبط. هل تريد المتابعة؟",
+                    "سيتم حذف الفاتورة #${inv.number} (${inv.partyName.ifBlank { "نقدي" }}) وعكس أثرها على المخزون والحساب المرتبط. هل تريد المتابعة؟",
                     fontFamily = AmiriFontFamily
                 )
             },

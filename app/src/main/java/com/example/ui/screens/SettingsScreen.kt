@@ -349,7 +349,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             PosOutlineButton(
-                text = "عرض سجل التدقيق (${auditLogs.size})",
+                text = "عرض سجل التدقيق",
                 onClick = { showAuditDialog = true },
                 icon = { Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 modifier = Modifier.fillMaxWidth()
@@ -460,8 +460,8 @@ private fun SettingsSectionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(SurfaceWhite, RoundedCornerShape(6.dp))
-            .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
+            .background(SurfaceWhite, RoundedCornerShape(10.dp))
+            .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

@@ -209,7 +209,7 @@ fun ReportsScreen(
                 Surface(
                     onClick = { period = k },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(5.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (active) PrimaryBlue else SurfaceWhite,
                     border = BorderStroke(1.dp, if (active) PrimaryBlue else BorderSlate)
                 ) {
@@ -256,6 +256,17 @@ fun ReportsScreen(
             ReportRow("صافي حركة الصندوق المسجلة", netCash, if (netCash >= 0) HeaderBlue else DebtRed, true)
             ReportRow("ديون العملاء (لنا) — الحالي", custDebts, IncomeGreen, false)
             ReportRow("ديون الموردين (علينا) — الحالي", suppDebts, DebtRed, true)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceWhite)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("حركات المخزون بالفترة", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, modifier = Modifier.weight(1.7f))
+                NumText(filteredMoves.size.toString(), color = WarnAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            }
         }
 
         Text(
@@ -265,8 +276,8 @@ fun ReportsScreen(
             color = TextMuted,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SoftSlate, RoundedCornerShape(5.dp))
-                .border(0.8.dp, BorderSlate, RoundedCornerShape(5.dp))
+                .background(SoftSlate, RoundedCornerShape(8.dp))
+                .border(0.8.dp, BorderSlate, RoundedCornerShape(8.dp))
                 .padding(8.dp)
         )
 
@@ -310,7 +321,7 @@ fun ReportsScreen(
                 .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
-                LedgerHeaderCell("الأصناف الناقصة (${lowItems.size})", modifier = Modifier.weight(1.6f))
+                LedgerHeaderCell("الأصناف الناقصة", modifier = Modifier.weight(1.6f))
                 LedgerHeaderCell("المتبقي", modifier = Modifier.weight(0.8f), textAlign = TextAlign.End)
             }
             if (lowItems.isEmpty()) {
@@ -329,19 +340,6 @@ fun ReportsScreen(
                     HorizontalDivider(color = LedgerLine, thickness = 0.6.dp)
                 }
             }
-        }
-
-        // Stock movement summary
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("إجمالي حركات المخزون بالفترة:", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-            NumText(filteredMoves.size.toString(), color = WarnAmber, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
         }
 
         Row(

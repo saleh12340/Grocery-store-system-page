@@ -98,7 +98,12 @@ data class InvoiceDraft(
 }
 
 enum class ToastKind { INFO, SUCCESS, WARN, ERROR }
-data class ToastMessage(val text: String, val kind: ToastKind = ToastKind.INFO)
+data class ToastMessage(
+    val text: String,
+    val kind: ToastKind = ToastKind.INFO,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
+)
 
 class PosViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -176,8 +181,13 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun showToast(text: String, kind: ToastKind = ToastKind.INFO) {
-        _toast.tryEmit(ToastMessage(text, kind))
+    fun showToast(
+        text: String,
+        kind: ToastKind = ToastKind.INFO,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ) {
+        _toast.tryEmit(ToastMessage(text, kind, actionLabel, onAction))
     }
 
     fun unlockApp(pin: String): Boolean {
@@ -526,18 +536,26 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveItem(item: ItemEntity, isNew: Boolean, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
         viewModelScope.launch {
             try {
                 repo.saveItem(item, isNew)
-                showToast("تم حفظ الصنف بنجاح", ToastKind.SUCCESS)
+                showToast(if (isNew) "تمت إضافة الصنف" else "تم تعديل الصنف بنجاح", ToastKind.SUCCESS)
                 onDone()
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر حفظ الصنف", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("حدث خطأ أثناء حفظ الصنف", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
             }
         }
     }
 
     fun adjustItemStock(itemId: String, newQty: Double, moveType: String, note: String, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
         viewModelScope.launch {
             try {
                 repo.adjustItemStock(itemId, newQty, moveType, note)
@@ -545,6 +563,10 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 onDone()
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر تسوية المخزون", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("تعذر تسوية المخزون", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
             }
         }
     }
@@ -552,8 +574,22 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteItem(itemId: String) {
         viewModelScope.launch {
             try {
-                repo.deleteItemSafely(itemId)
-                showToast("تم حذف الصنف", ToastKind.INFO)
+                val deleted = repo.deleteItemSafely(itemId)
+                showToast(
+                    text = "تم حذف الصنف: ${deleted.name}",
+                    kind = ToastKind.INFO,
+                    actionLabel = "تراجع",
+                    onAction = {
+                        viewModelScope.launch {
+                            try {
+                                repo.restoreItem(deleted)
+                                showToast("تمت استعادة الصنف", ToastKind.SUCCESS)
+                            } catch (e: Exception) {
+                                showToast("تعذرت استعادة الصنف", ToastKind.ERROR)
+                            }
+                        }
+                    }
+                )
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر حذف الصنف", ToastKind.ERROR)
             }
@@ -561,18 +597,26 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveParty(party: PartyEntity, isNew: Boolean, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
         viewModelScope.launch {
             try {
                 repo.saveParty(party, isNew)
-                showToast("تم حفظ الحساب بنجاح", ToastKind.SUCCESS)
+                showToast(if (isNew) "تمت إضافة الحساب بنجاح" else "تم تعديل بيانات الحساب", ToastKind.SUCCESS)
                 onDone()
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر الحفظ", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("تعذر حفظ الحساب", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
             }
         }
     }
 
     fun recordPayment(partyId: String, amount: Double, note: String, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
         viewModelScope.launch {
             try {
                 repo.recordPayment(partyId, amount, note)
@@ -580,11 +624,17 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 onDone()
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر تسجيل الدفعة", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("تعذر تسجيل الدفعة", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
             }
         }
     }
 
     fun recordDebt(partyId: String, amount: Double, note: String, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
         viewModelScope.launch {
             try {
                 repo.recordDebtAdjustment(partyId, amount, note)
@@ -592,6 +642,10 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 onDone()
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر تسجيل المديونية", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("تعذر تسجيل المديونية", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
             }
         }
     }
@@ -599,21 +653,103 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteParty(partyId: String) {
         viewModelScope.launch {
             try {
-                repo.deletePartySafely(partyId)
-                showToast("تم حذف الحساب", ToastKind.INFO)
+                val deleted = repo.deletePartySafely(partyId)
+                showToast(
+                    text = "تم حذف الحساب: ${deleted.name}",
+                    kind = ToastKind.INFO,
+                    actionLabel = "تراجع",
+                    onAction = {
+                        viewModelScope.launch {
+                            try {
+                                repo.restoreParty(deleted)
+                                showToast("تمت استعادة الحساب", ToastKind.SUCCESS)
+                            } catch (e: Exception) {
+                                showToast("تعذرت استعادة الحساب", ToastKind.ERROR)
+                            }
+                        }
+                    }
+                )
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر حذف الحساب", ToastKind.ERROR)
             }
         }
     }
 
-    fun addExpense(title: String, amount: Double, category: String, note: String) {
+    fun updateTransaction(txId: String, date: String, note: String, absAmount: Double, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
+        viewModelScope.launch {
+            try {
+                repo.updateTransaction(txId, date, note, absAmount)
+                showToast("تم تعديل الحركة المالية", ToastKind.SUCCESS)
+                onDone()
+            } catch (e: PosException) {
+                showToast(e.message ?: "تعذر تعديل الحركة", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("تعذر تعديل الحركة", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
+    fun deleteTransaction(txId: String) {
+        viewModelScope.launch {
+            try {
+                val deleted = repo.deleteTransactionSafely(txId)
+                showToast(
+                    text = "تم حذف الحركة وعكس أثرها",
+                    kind = ToastKind.INFO,
+                    actionLabel = "تراجع",
+                    onAction = {
+                        viewModelScope.launch {
+                            try {
+                                repo.restoreTransaction(deleted)
+                                showToast("تمت استعادة الحركة المالية", ToastKind.SUCCESS)
+                            } catch (e: Exception) {
+                                showToast("تعذرت استعادة الحركة", ToastKind.ERROR)
+                            }
+                        }
+                    }
+                )
+            } catch (e: PosException) {
+                showToast(e.message ?: "تعذر حذف الحركة", ToastKind.ERROR)
+            }
+        }
+    }
+
+    fun addExpense(title: String, amount: Double, category: String, note: String, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
         viewModelScope.launch {
             try {
                 repo.addExpense(title, amount, category, note)
                 showToast("تم تسجيل المصروف وخصمه من الصندوق", ToastKind.SUCCESS)
+                onDone()
             } catch (e: PosException) {
                 showToast(e.message ?: "تعذر تسجيل المصروف", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("تعذر تسجيل المصروف", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
+    fun updateExpense(updated: ExpenseEntity, onDone: () -> Unit = {}) {
+        if (_isSaving.value) return
+        _isSaving.value = true
+        viewModelScope.launch {
+            try {
+                repo.updateExpense(updated)
+                showToast("تم تعديل المصروف بنجاح", ToastKind.SUCCESS)
+                onDone()
+            } catch (e: PosException) {
+                showToast(e.message ?: "تعذر تعديل المصروف", ToastKind.ERROR)
+            } catch (e: Exception) {
+                showToast("تعذر تعديل المصروف", ToastKind.ERROR)
+            } finally {
+                _isSaving.value = false
             }
         }
     }
@@ -621,8 +757,24 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteExpense(id: String) {
         viewModelScope.launch {
             try {
-                repo.deleteExpense(id)
-                showToast("تم حذف المصروف وعكس الصندوق", ToastKind.INFO)
+                val deleted = repo.deleteExpense(id)
+                if (deleted != null) {
+                    showToast(
+                        text = "تم حذف المصروف: ${deleted.title}",
+                        kind = ToastKind.INFO,
+                        actionLabel = "تراجع",
+                        onAction = {
+                            viewModelScope.launch {
+                                try {
+                                    repo.restoreExpense(deleted)
+                                    showToast("تمت استعادة المصروف", ToastKind.SUCCESS)
+                                } catch (e: Exception) {
+                                    showToast("تعذرت استعادة المصروف", ToastKind.ERROR)
+                                }
+                            }
+                        }
+                    )
+                }
             } catch (e: Exception) {
                 showToast("تعذر حذف المصروف", ToastKind.ERROR)
             }
@@ -633,17 +785,46 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 repo.saveNote(note)
-                showToast("تم حفظ الملاحظة", ToastKind.SUCCESS)
-            } catch (e: PosException) {
-                showToast(e.message ?: "أدخل نص الملاحظة", ToastKind.WARN)
+                showToast("تم حفظ ورقة الجرد", ToastKind.SUCCESS)
+            } catch (e: Exception) {
+                showToast("تعذر حفظ الورقة", ToastKind.ERROR)
             }
         }
     }
 
-    fun deleteNote(id: String) {
+    fun saveNoteSilent(note: NoteEntity) {
         viewModelScope.launch {
-            repo.deleteNote(id)
-            showToast("تم حذف الملاحظة", ToastKind.INFO)
+            try {
+                repo.saveNote(note)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun deleteNote(id: String, displayTitle: String = "ورقة الجرد") {
+        viewModelScope.launch {
+            try {
+                val deleted = repo.deleteNote(id)
+                if (deleted != null) {
+                    showToast(
+                        text = "تم حذف $displayTitle",
+                        kind = ToastKind.INFO,
+                        actionLabel = "تراجع",
+                        onAction = {
+                            viewModelScope.launch {
+                                try {
+                                    repo.restoreNote(deleted)
+                                    showToast("تمت استعادة $displayTitle", ToastKind.SUCCESS)
+                                } catch (_: Exception) {
+                                    showToast("تعذرت الاستعادة", ToastKind.ERROR)
+                                }
+                            }
+                        }
+                    )
+                }
+            } catch (_: Exception) {
+                showToast("تعذر حذف الورقة", ToastKind.ERROR)
+            }
         }
     }
 
@@ -672,6 +853,18 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 showToast("تم حفظ صورة الفاتورة", ToastKind.SUCCESS)
             } catch (e: Exception) {
                 showToast(e.message ?: "تعذر حفظ الصورة", ToastKind.ERROR)
+            }
+        }
+    }
+
+    fun updateInvoiceImage(img: InvoiceImageEntity, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                repo.updateInvoiceImage(img)
+                showToast("تم تعديل بيانات الصورة", ToastKind.SUCCESS)
+                onDone()
+            } catch (e: Exception) {
+                showToast("تعذر تعديل بيانات الصورة", ToastKind.ERROR)
             }
         }
     }

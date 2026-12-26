@@ -360,7 +360,7 @@ fun InvoiceEditorScreen(
                     )
                 }
                 PosActionButton(
-                    text = "اختيار صنف بالاسم (${items.size})",
+                    text = "اختيار صنف بالاسم",
                     containerColor = IncomeGreen,
                     onClick = { showItemPicker = true },
                     modifier = Modifier

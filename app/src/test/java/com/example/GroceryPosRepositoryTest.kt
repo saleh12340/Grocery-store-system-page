@@ -335,5 +335,108 @@ class GroceryPosRepositoryTest {
         assertEquals(120.0, exp, 0.001)
         assertEquals(280.0, net, 0.001)
     }
+
+    @Test
+    fun `inventory sheet codec round-trips 4 rows across 2 halves and keeps legacy notes`() {
+        val data = com.example.util.InventorySheetData(
+            title = "جرد السبت",
+            rows = listOf(
+                com.example.util.InventorySheetRow(qty = "١٢", name = "أرز بسمتي"),
+                com.example.util.InventorySheetRow(qty = "5", name = "سكر أبيض"),
+                com.example.util.InventorySheetRow(qty = "3.5", name = "زيت"),
+                com.example.util.InventorySheetRow(qty = "", name = "")
+            )
+        )
+        val encoded = com.example.util.InventorySheetCodec.encode(data)
+        val decoded = com.example.util.InventorySheetCodec.decode(encoded)
+        assertEquals("جرد السبت", decoded.title)
+        assertEquals(4, decoded.rows.size)
+        assertEquals("12", decoded.rows[0].qty)
+        assertEquals("أرز بسمتي", decoded.rows[0].name)
+        assertEquals("3.5", decoded.rows[2].qty)
+        assertTrue(decoded.matchesQuery("سكر"))
+        assertTrue(decoded.matchesQuery("١٢"))
+
+        // Legacy plain-text note stays readable inside row 0
+        val legacy = com.example.util.InventorySheetCodec.decode("شراء حليب من المورد")
+        assertEquals(4, legacy.rows.size)
+        assertEquals("شراء حليب من المورد", legacy.rows[0].name)
+    }
+
+    @Test
+    fun `party edit preserves live balance and delete restore works`() = runTest {
+        repo.ensureDefaults()
+        repo.saveParty(
+            PartyEntity(id = "p_edit", type = PartyTypes.CUSTOMER, name = "خالد", phone = "777000111", balance = 200.0),
+            isNew = true
+        )
+        // Edit metadata with stale balance=0 passed in; real balance 200 MUST remain preserved
+        repo.saveParty(
+            PartyEntity(id = "p_edit", type = PartyTypes.CUSTOMER, name = "خالد محمد", phone = "777999888", address = "الشارع العام", balance = 0.0),
+            isNew = false
+        )
+        val updated = db.partyDao().getById("p_edit")!!
+        assertEquals("خالد محمد", updated.name)
+        assertEquals("777999888", updated.phone)
+        assertEquals(200.0, updated.balance, 0.001)
+
+        // Fresh zero-balance party can be deleted and restored cleanly
+        repo.saveParty(
+            PartyEntity(id = "p_zero", type = PartyTypes.SUPPLIER, name = "مورد تجريبي", balance = 0.0),
+            isNew = true
+        )
+        val deleted = repo.deletePartySafely("p_zero")
+        assertEquals("مورد تجريبي", deleted.name)
+        assertEquals(null, db.partyDao().getById("p_zero"))
+        repo.restoreParty(deleted)
+        assertNotNull(db.partyDao().getById("p_zero"))
+    }
+
+    @Test
+    fun `expense update, delete, and restore keep cash ledger consistent`() = runTest {
+        repo.ensureDefaults()
+        repo.addExpense("كهرباء", 100.0, "مرافق", "", "2026-12-26")
+        val original = db.expenseDao().getAll().first()
+
+        repo.updateExpense(original.copy(title = "كهرباء ومياه", amount = 250.0))
+        val updated = db.expenseDao().getById(original.id)!!
+        assertEquals("كهرباء ومياه", updated.title)
+        assertEquals(250.0, updated.amount, 0.001)
+        val linkedTx = db.transactionDao().getAll().first { it.expenseId == original.id }
+        assertEquals(-250.0, linkedTx.amount, 0.001)
+
+        val deleted = repo.deleteExpense(original.id)
+        assertNotNull(deleted)
+        assertEquals(null, db.expenseDao().getById(original.id))
+        assertTrue(db.transactionDao().getAll().none { it.expenseId == original.id })
+
+        repo.restoreExpense(deleted!!)
+        assertNotNull(db.expenseDao().getById(original.id))
+        assertEquals(-250.0, db.transactionDao().getAll().first { it.expenseId == original.id }.amount, 0.001)
+    }
+
+    @Test
+    fun `standalone transaction update, delete, and restore adjust party balance atomically`() = runTest {
+        repo.ensureDefaults()
+        repo.saveParty(
+            PartyEntity(id = "p_tx", type = PartyTypes.CUSTOMER, name = "علي", balance = 500.0),
+            isNew = true
+        )
+        repo.recordPayment("p_tx", 150.0, "دفعة أولى", "2026-12-26")
+        assertEquals(350.0, db.partyDao().getById("p_tx")!!.balance, 0.001)
+
+        val paymentTx = db.transactionDao().getAll().first { it.partyId == "p_tx" && it.type == com.example.data.TxTypes.PAYMENT }
+        // Update payment from 150 to 200 => customer balance becomes 300
+        repo.updateTransaction(paymentTx.id, "2026-12-26", "دفعة معدلة", 200.0)
+        assertEquals(300.0, db.partyDao().getById("p_tx")!!.balance, 0.001)
+
+        // Delete payment of 200 => balance reverses back to 500
+        val deleted = repo.deleteTransactionSafely(paymentTx.id)
+        assertEquals(500.0, db.partyDao().getById("p_tx")!!.balance, 0.001)
+
+        // Restore payment of 200 => balance returns to 300
+        repo.restoreTransaction(deleted)
+        assertEquals(300.0, db.partyDao().getById("p_tx")!!.balance, 0.001)
+    }
 }
 

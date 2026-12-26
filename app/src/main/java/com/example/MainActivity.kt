@@ -55,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -179,7 +180,7 @@ private fun GroceryPosApp(vm: PosViewModel) {
     LaunchedEffect(Unit) {
         vm.toast.collect { msg ->
             activeToast = msg
-            delay(2600L)
+            delay(if (msg.onAction != null) 4500L else 2600L)
             if (activeToast == msg) activeToast = null
         }
     }
@@ -329,19 +330,8 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         when (cur) {
                     AppScreen.Home -> HomeScreen(
                         settings = settings,
-                        invoices = invoices,
-                        invoiceLines = allLines,
-                        expenses = expenses,
-                        items = items,
-                        customers = customers,
-                        suppliers = suppliers,
-                        transactions = transactions,
                         menuConfig = menuConfig,
                         onOpenInvoice = { vm.openNewInvoice(it) },
-                        onOpenLowStockItems = {
-                            openItemsLowOnly = true
-                            vm.navigate(AppScreen.Items)
-                        },
                         onNavigate = {
                             if (it == AppScreen.Items) openItemsLowOnly = false
                             vm.navigate(it)
@@ -416,13 +406,16 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         transactions = transactions,
                         settings = settings,
                         onNavigate = { vm.navigate(it) },
+                        onUpdateTransaction = { id, d, n, amt, done -> vm.updateTransaction(id, d, n, amt, done) },
+                        onDeleteTransaction = { vm.deleteTransaction(it) },
                         onBack = { vm.goHome() }
                     )
                     AppScreen.Expenses -> ExpensesScreen(
                         expenses = expenses,
                         settings = settings,
                         onBack = { vm.goHome() },
-                        onAddExpense = { t, a, c, n -> vm.addExpense(t, a, c, n) },
+                        onAddExpense = { t, a, c, n, done -> vm.addExpense(t, a, c, n, done) },
+                        onUpdateExpense = { exp, done -> vm.updateExpense(exp, done) },
                         onDeleteExpense = { vm.deleteExpense(it) }
                     )
                     AppScreen.Reports -> ReportsScreen(
@@ -441,13 +434,15 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         images = images,
                         onBack = { vm.goHome() },
                         onImportImage = { uri, t, no, note -> vm.importInvoiceImageFromPicker(context, uri, t, null, no, note) },
+                        onUpdateImage = { img, done -> vm.updateInvoiceImage(img, done) },
                         onDeleteImage = { vm.deleteInvoiceImage(it) }
                     )
                     AppScreen.Notes -> NotesScreen(
                         notes = notes,
                         onBack = { vm.goHome() },
                         onSaveNote = { vm.saveNote(it) },
-                        onDeleteNote = { vm.deleteNote(it) }
+                        onSaveNoteSilent = { vm.saveNoteSilent(it) },
+                        onDeleteNote = { id, title -> vm.deleteNote(id, title) }
                     )
                     AppScreen.Settings -> SettingsScreen(
                         settings = settings,
@@ -517,12 +512,13 @@ private fun GroceryPosApp(vm: PosViewModel) {
                     ToastKind.WARN -> WarnAmber
                     ToastKind.INFO -> HeaderBlue
                 }
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(bg, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center
+                        .background(bg, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = if (t.onAction != null) 4.dp else 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = t.text,
@@ -530,8 +526,26 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         fontFamily = AmiriFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        maxLines = 2
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (t.actionLabel != null && t.onAction != null) {
+                        TextButton(
+                            onClick = {
+                                t.onAction.invoke()
+                                activeToast = null
+                            },
+                            modifier = Modifier.testTag("toast_undo_btn")
+                        ) {
+                            Text(
+                                text = t.actionLabel,
+                                color = Color.White,
+                                fontFamily = AmiriFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                 }
             }
         }

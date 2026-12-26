@@ -176,8 +176,8 @@ class PosRepository(private val db: PosDatabase) {
         }
     }
 
-    suspend fun deleteItemSafely(itemId: String) {
-        db.withTransaction {
+    suspend fun deleteItemSafely(itemId: String): ItemEntity {
+        return db.withTransaction {
             val item = itemDao.getById(itemId) ?: throw PosException("الصنف غير موجود")
             val usedCount = invoiceDao.countLinesUsingItem(itemId)
             if (usedCount > 0) {
@@ -185,6 +185,14 @@ class PosRepository(private val db: PosDatabase) {
             }
             itemDao.deleteById(itemId)
             log("حذف صنف", "item", itemId, "تم حذف الصنف: ${item.name}")
+            item
+        }
+    }
+
+    suspend fun restoreItem(item: ItemEntity) {
+        db.withTransaction {
+            itemDao.upsert(item)
+            log("استعادة صنف", "item", item.id, "تم التراجع عن حذف الصنف: ${item.name}")
         }
     }
     // endregion
@@ -472,11 +480,12 @@ class PosRepository(private val db: PosDatabase) {
         val cleanName = party.name.trim()
         if (cleanName.isEmpty()) throw PosException("الاسم مطلوب")
         db.withTransaction {
+            val existing = if (!isNew) partyDao.getById(party.id) else null
             val clean = party.copy(
                 name = cleanName,
                 phone = Formatters.toEnDigits(party.phone).trim(),
                 address = party.address.trim(),
-                balance = Formatters.round2(party.balance)
+                balance = if (existing != null) existing.balance else Formatters.round2(party.balance)
             )
             partyDao.upsert(clean)
             if (isNew && clean.balance != 0.0) {
@@ -569,8 +578,8 @@ class PosRepository(private val db: PosDatabase) {
         }
     }
 
-    suspend fun deletePartySafely(partyId: String) {
-        db.withTransaction {
+    suspend fun deletePartySafely(partyId: String): PartyEntity {
+        return db.withTransaction {
             val party = partyDao.getById(partyId) ?: throw PosException("الحساب غير موجود")
             if (kotlin.math.abs(party.balance) > 0.01) {
                 throw PosException("لا يمكن حذف حساب برصيد غير صفري (${Formatters.fmt(party.balance)})")
@@ -580,6 +589,78 @@ class PosRepository(private val db: PosDatabase) {
             }
             partyDao.deleteById(partyId)
             log("حذف حساب", "party", partyId, party.name)
+            party
+        }
+    }
+
+    suspend fun restoreParty(party: PartyEntity) {
+        db.withTransaction {
+            partyDao.upsert(party)
+            log("استعادة حساب", "party", party.id, party.name)
+        }
+    }
+
+    suspend fun updateTransaction(txId: String, newDate: String, newNote: String, newAbsAmount: Double) {
+        if (!newAbsAmount.isFinite() || newAbsAmount <= 0.0) throw PosException("أدخل مبلغاً صحيحاً أكبر من صفر")
+        db.withTransaction {
+            val old = txDao.getById(txId) ?: throw PosException("الحركة غير موجودة")
+            if (!old.invoiceId.isNullOrBlank()) {
+                throw PosException("هذه الحركة مرتبطة بفاتورة؛ عدّل الفاتورة نفسها من سجل الفواتير")
+            }
+            if (!old.expenseId.isNullOrBlank()) {
+                throw PosException("هذه الحركة مرتبطة بمصروف؛ عدّل المصروف من شاشة المصروفات")
+            }
+            val signedNew = if (old.amount < 0) -Formatters.round2(newAbsAmount) else Formatters.round2(newAbsAmount)
+            val delta = Formatters.round2(signedNew - old.amount)
+            val cleanDate = Formatters.toEnDigits(newDate).trim().ifEmpty { old.date }
+            val cleanNote = newNote.trim().ifEmpty { old.note }
+            if (!old.partyId.isNullOrBlank() && delta != 0.0) {
+                val party = partyDao.getById(old.partyId) ?: throw PosException("الحساب المرتبط غير موجود")
+                partyDao.upsert(party.copy(balance = Formatters.round2(party.balance + delta)))
+            }
+            txDao.upsert(
+                old.copy(
+                    date = cleanDate,
+                    note = cleanNote,
+                    amount = signedNew,
+                    cashAmount = if (old.cashDirection.isNotBlank()) Formatters.round2(newAbsAmount) else old.cashAmount
+                )
+            )
+            log("تعديل حركة مالية", "transaction", txId, "${old.partyName}: ${Formatters.fmt(signedNew)}")
+        }
+    }
+
+    suspend fun deleteTransactionSafely(txId: String): TransactionEntity {
+        return db.withTransaction {
+            val old = txDao.getById(txId) ?: throw PosException("الحركة غير موجودة")
+            if (!old.invoiceId.isNullOrBlank()) {
+                throw PosException("لا يمكن حذف حركة فاتورة مباشرة؛ احذف الفاتورة من سجل الفواتير")
+            }
+            if (!old.expenseId.isNullOrBlank()) {
+                throw PosException("لا يمكن حذف حركة مصروف مباشرة؛ احذف المصروف من شاشة المصروفات")
+            }
+            if (!old.partyId.isNullOrBlank()) {
+                val party = partyDao.getById(old.partyId)
+                if (party != null) {
+                    partyDao.upsert(party.copy(balance = Formatters.round2(party.balance - old.amount)))
+                }
+            }
+            txDao.deleteById(txId)
+            log("حذف حركة مالية", "transaction", txId, "${old.partyName}: ${old.note}")
+            old
+        }
+    }
+
+    suspend fun restoreTransaction(tx: TransactionEntity) {
+        db.withTransaction {
+            if (!tx.partyId.isNullOrBlank()) {
+                val party = partyDao.getById(tx.partyId)
+                if (party != null) {
+                    partyDao.upsert(party.copy(balance = Formatters.round2(party.balance + tx.amount)))
+                }
+            }
+            txDao.upsert(tx)
+            log("استعادة حركة مالية", "transaction", tx.id, "${tx.partyName}: ${tx.note}")
         }
     }
     // endregion
@@ -627,25 +708,101 @@ class PosRepository(private val db: PosDatabase) {
         }
     }
 
-    suspend fun deleteExpense(expenseId: String) {
+    suspend fun updateExpense(updated: ExpenseEntity) {
+        val cleanTitle = updated.title.trim()
+        if (cleanTitle.isEmpty()) throw PosException("أدخل بيان المصروف")
+        if (!updated.amount.isFinite() || updated.amount <= 0.0) throw PosException("أدخل مبلغاً صحيحاً أكبر من صفر")
+        val rounded = Formatters.round2(updated.amount)
+        val cleanDate = Formatters.toEnDigits(updated.date).trim().ifEmpty { Formatters.todayStr() }
+        val cleanCat = updated.category.trim().ifEmpty { "عام" }
         db.withTransaction {
-            val exp = expenseDao.getById(expenseId) ?: return@withTransaction
+            val old = expenseDao.getById(updated.id) ?: throw PosException("المصروف غير موجود")
+            expenseDao.upsert(
+                old.copy(
+                    title = cleanTitle,
+                    amount = rounded,
+                    category = cleanCat,
+                    date = cleanDate,
+                    note = updated.note.trim()
+                )
+            )
+            txDao.deleteByExpenseId(old.id)
+            txDao.upsert(
+                TransactionEntity(
+                    id = Formatters.uid(),
+                    partyId = null,
+                    partyType = "cash",
+                    partyName = "مصروفات",
+                    date = cleanDate,
+                    type = TxTypes.CASH_OUT,
+                    amount = -rounded,
+                    cashDirection = "out",
+                    cashAmount = rounded,
+                    expenseId = old.id,
+                    note = "مصروف: $cleanTitle"
+                )
+            )
+            log("تعديل مصروف", "expense", old.id, "$cleanTitle (${Formatters.fmt(rounded)})")
+        }
+    }
+
+    suspend fun deleteExpense(expenseId: String): ExpenseEntity? {
+        return db.withTransaction {
+            val exp = expenseDao.getById(expenseId) ?: return@withTransaction null
             txDao.deleteByExpenseId(expenseId)
             expenseDao.deleteById(expenseId)
             log("حذف مصروف", "expense", expenseId, "${exp.title} (${Formatters.fmt(exp.amount)})")
+            exp
+        }
+    }
+
+    suspend fun restoreExpense(exp: ExpenseEntity) {
+        db.withTransaction {
+            expenseDao.upsert(exp)
+            txDao.deleteByExpenseId(exp.id)
+            txDao.upsert(
+                TransactionEntity(
+                    id = Formatters.uid(),
+                    partyId = null,
+                    partyType = "cash",
+                    partyName = "مصروفات",
+                    date = exp.date,
+                    type = TxTypes.CASH_OUT,
+                    amount = -exp.amount,
+                    cashDirection = "out",
+                    cashAmount = exp.amount,
+                    expenseId = exp.id,
+                    note = "مصروف: ${exp.title}"
+                )
+            )
+            log("استعادة مصروف", "expense", exp.id, "${exp.title} (${Formatters.fmt(exp.amount)})")
         }
     }
 
     suspend fun saveNote(note: NoteEntity) {
-        if (note.text.trim().isEmpty()) throw PosException("لا يمكن حفظ ملاحظة فارغة")
-        noteDao.upsert(note.copy(text = note.text.trim()))
+        noteDao.upsert(note)
     }
 
-    suspend fun deleteNote(id: String) = noteDao.deleteById(id)
+    suspend fun deleteNote(id: String): NoteEntity? {
+        return db.withTransaction {
+            val existing = noteDao.getById(id) ?: return@withTransaction null
+            noteDao.deleteById(id)
+            existing
+        }
+    }
+
+    suspend fun restoreNote(note: NoteEntity) {
+        noteDao.upsert(note)
+    }
 
     suspend fun saveInvoiceImage(img: InvoiceImageEntity) {
         imageDao.upsert(img)
         log("حفظ صورة فاتورة", "image", img.id, img.title)
+    }
+
+    suspend fun updateInvoiceImage(img: InvoiceImageEntity) {
+        imageDao.upsert(img.copy(title = img.title.trim().ifBlank { "صورة فاتورة" }, note = img.note.trim()))
+        log("تعديل صورة فاتورة", "image", img.id, img.title)
     }
 
     suspend fun deleteInvoiceImage(id: String) {

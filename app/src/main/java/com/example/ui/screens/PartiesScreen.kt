@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -89,6 +90,7 @@ fun PartiesScreen(
 
     var search by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<PartyEntity?>(null) }
     var paymentTarget by remember { mutableStateOf<PartyEntity?>(null) }
     var statementTarget by remember { mutableStateOf<PartyEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<PartyEntity?>(null) }
@@ -96,15 +98,18 @@ fun PartiesScreen(
     val filtered = remember(parties, search) {
         val q = Formatters.toEnDigits(search).trim().lowercase()
         if (q.isEmpty()) parties
-        else parties.filter { it.name.lowercase().contains(q) || it.phone.contains(q) }
+        else parties.filter {
+            it.name.lowercase().contains(q) ||
+                it.phone.contains(q) ||
+                it.address.lowercase().contains(q)
+        }
     }
-    val totalBalance = remember(parties) { parties.sumOf { it.balance.coerceAtLeast(0.0) } }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -114,8 +119,8 @@ fun PartiesScreen(
             LedgerField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = "ابحث بالاسم أو الهاتف...",
-                modifier = Modifier.weight(1f)
+                placeholder = "ابحث بالاسم أو الهاتف أو العنوان...",
+                modifier = Modifier.weight(1f).testTag("party_search_input")
             )
             PosActionButton(
                 text = singular,
@@ -126,30 +131,7 @@ fun PartiesScreen(
             )
         }
 
-        // Summary strip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(10.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                if (isSupplier) "إجمالي ديون الموردين (علينا):" else "إجمالي ديون العملاء (لنا):",
-                fontFamily = AmiriFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.5.sp
-            )
-            NumText(
-                text = "${Formatters.fmt(totalBalance)} ${settings.currency}",
-                color = if (isSupplier) DebtRed else IncomeGreen,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.5.sp
-            )
-        }
-
+        // Clean party ledger table (no top summary/stat card)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -158,9 +140,9 @@ fun PartiesScreen(
                 .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
-                LedgerHeaderCell("الاسم", modifier = Modifier.weight(1.5f))
-                LedgerHeaderCell("الرصيد", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End)
-                LedgerHeaderCell("إجراء", modifier = Modifier.weight(1.25f), textAlign = TextAlign.Center)
+                LedgerHeaderCell("الاسم", modifier = Modifier.weight(1.45f))
+                LedgerHeaderCell("الرصيد", modifier = Modifier.weight(0.85f), textAlign = TextAlign.End)
+                LedgerHeaderCell("إجراء", modifier = Modifier.weight(1.65f), textAlign = TextAlign.Center)
             }
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -173,10 +155,10 @@ fun PartiesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(if (idx % 2 == 1) TableAltRow else SurfaceWhite)
-                                .padding(start = 6.dp, top = 3.dp, bottom = 3.dp, end = 0.dp),
+                                .padding(start = 8.dp, top = 3.dp, bottom = 3.dp, end = 0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1.5f)) {
+                            Column(modifier = Modifier.weight(1.45f)) {
                                 Text(
                                     party.name,
                                     fontFamily = AmiriFontFamily,
@@ -195,16 +177,34 @@ fun PartiesScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.End,
-                                modifier = Modifier.weight(0.9f)
+                                modifier = Modifier.weight(0.85f)
                             )
-                            Row(modifier = Modifier.weight(1.25f), horizontalArrangement = Arrangement.End) {
-                                IconButton(onClick = { paymentTarget = party }) {
-                                    Icon(Icons.Filled.Payments, contentDescription = "قبض/سداد", tint = IncomeGreen, modifier = Modifier.size(19.dp))
+                            Row(
+                                modifier = Modifier.weight(1.65f),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                IconButton(
+                                    onClick = { paymentTarget = party },
+                                    modifier = Modifier.testTag("party_pay_${party.id}")
+                                ) {
+                                    Icon(Icons.Filled.Payments, contentDescription = "قبض/سداد", tint = IncomeGreen, modifier = Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { statementTarget = party }) {
-                                    Icon(Icons.Filled.ReceiptLong, contentDescription = "كشف حساب", tint = PrimaryBlue, modifier = Modifier.size(19.dp))
+                                IconButton(
+                                    onClick = { statementTarget = party },
+                                    modifier = Modifier.testTag("party_stmt_${party.id}")
+                                ) {
+                                    Icon(Icons.Filled.ReceiptLong, contentDescription = "كشف حساب", tint = PrimaryBlue, modifier = Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { deleteTarget = party }) {
+                                IconButton(
+                                    onClick = { editTarget = party },
+                                    modifier = Modifier.testTag("party_edit_${party.id}")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = "تعديل", tint = TextMain, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(
+                                    onClick = { deleteTarget = party },
+                                    modifier = Modifier.testTag("party_del_${party.id}")
+                                ) {
                                     Icon(Icons.Filled.Delete, contentDescription = "حذف", tint = DebtRed, modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -260,6 +260,50 @@ fun PartiesScreen(
         )
     }
 
+    editTarget?.let { party ->
+        var name by remember(party.id) { mutableStateOf(party.name) }
+        var phone by remember(party.id) { mutableStateOf(party.phone) }
+        var address by remember(party.id) { mutableStateOf(party.address) }
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            containerColor = SurfaceWhite,
+            title = { Text("تعديل بيانات $singular", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("الاسم *", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(name, { name = it })
+                    Text("الهاتف", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(phone, { phone = it }, isNumeric = true, textAlign = TextAlign.Start)
+                    Text("العنوان", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(address, { address = it })
+                    Text(
+                        "الرصيد المالي محفوظ تلقائياً ولا يتغير عند تعديل البيانات.",
+                        fontFamily = AmiriFontFamily,
+                        fontSize = 11.sp,
+                        color = TextMuted
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveParty(
+                        party.copy(
+                            name = name,
+                            phone = phone,
+                            address = address
+                        ),
+                        false
+                    ) { editTarget = null }
+                }) {
+                    Text("حفظ التعديل", color = PrimaryBlue, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTarget = null }) { Text("إلغاء", fontFamily = AmiriFontFamily) }
+            }
+        )
+    }
+
     paymentTarget?.let { party ->
         var isDebt by remember { mutableStateOf(false) }
         var amount by remember { mutableStateOf("") }
@@ -274,11 +318,11 @@ fun PartiesScreen(
                         Surface(
                             onClick = { isDebt = false },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(5.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (!isDebt) IncomeGreen else SurfaceWhite,
                             border = BorderStroke(1.dp, if (!isDebt) IncomeGreen else BorderSlate)
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 9.dp)) {
                                 Text(
                                     if (isSupplier) "صرف / سداد" else "قبض / دفعة",
                                     fontFamily = AmiriFontFamily,
@@ -291,11 +335,11 @@ fun PartiesScreen(
                         Surface(
                             onClick = { isDebt = true },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(5.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (isDebt) DebtRed else SurfaceWhite,
                             border = BorderStroke(1.dp, if (isDebt) DebtRed else BorderSlate)
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 9.dp)) {
                                 Text(
                                     "قيد مديونية",
                                     fontFamily = AmiriFontFamily,
@@ -473,7 +517,7 @@ fun PartiesScreen(
             onDismissRequest = { deleteTarget = null },
             containerColor = SurfaceWhite,
             title = { Text("حذف الحساب", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
-            text = { Text("هل أنت متأكد من حذف الحساب: ${party.name}؟ (لا يُحذف إذا كان له رصيد أو حركات مرتبطة)", fontFamily = AmiriFontFamily) },
+            text = { Text("هل أنت متأكد من حذف الحساب \"${party.name}\"؟ (لا يُحذف إذا كان له رصيد أو حركات مرتبطة)", fontFamily = AmiriFontFamily) },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteParty(party.id)

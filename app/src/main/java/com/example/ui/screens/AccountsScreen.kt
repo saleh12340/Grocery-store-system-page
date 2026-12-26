@@ -16,14 +16,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MoneyOff
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,18 +65,23 @@ import com.example.ui.theme.TableAltRow
 import com.example.ui.theme.TextMain
 import com.example.ui.theme.TextMuted
 import com.example.util.Formatters
+import kotlin.math.abs
 
 @Composable
 fun AccountsScreen(
     transactions: List<TransactionEntity>,
     settings: SettingsEntity,
     onNavigate: (AppScreen) -> Unit = {},
+    onUpdateTransaction: (txId: String, date: String, note: String, absAmount: Double, onDone: () -> Unit) -> Unit = { _, _, _, _, d -> d() },
+    onDeleteTransaction: (txId: String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
 
     var filter by remember { mutableStateOf("all") }
     var search by remember { mutableStateOf("") }
+    var editTarget by remember { mutableStateOf<TransactionEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val filtered = remember(transactions, filter, search) {
         val q = Formatters.toEnDigits(search).trim().lowercase()
@@ -88,21 +99,6 @@ fun AccountsScreen(
                 t.note.lowercase().contains(q) ||
                 t.date.contains(q)
             matchType && matchQ
-        }
-    }
-
-    val cashIn = remember(transactions) {
-        transactions.sumOf { t ->
-            if (t.cashDirection == "in") t.cashAmount.coerceAtLeast(0.0)
-            else if (t.type == TxTypes.CASH_IN) t.amount.coerceAtLeast(0.0)
-            else 0.0
-        }
-    }
-    val cashOut = remember(transactions) {
-        transactions.sumOf { t ->
-            if (t.cashDirection == "out") t.cashAmount.coerceAtLeast(0.0)
-            else if (t.type == TxTypes.CASH_OUT) kotlin.math.abs(t.amount.coerceAtMost(0.0))
-            else 0.0
         }
     }
 
@@ -150,29 +146,7 @@ fun AccountsScreen(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(10.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
-                .padding(vertical = 8.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                Text("المقبوض النقدي", fontFamily = AmiriFontFamily, fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
-                NumText(Formatters.fmt(cashIn), color = IncomeGreen, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                Text("المدفوع النقدي", fontFamily = AmiriFontFamily, fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
-                NumText(Formatters.fmt(cashOut), color = DebtRed, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                Text("صافي الحركة (${settings.currency})", fontFamily = AmiriFontFamily, fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.Bold)
-                val net = cashIn - cashOut
-                NumText(Formatters.fmt(net), color = if (net >= 0) IncomeGreen else DebtRed, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-            }
-        }
-
+        // Filter chips (zero summary/stat card)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(
                 "all" to "الكل",
@@ -185,7 +159,7 @@ fun AccountsScreen(
                 Surface(
                     onClick = { filter = k },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(5.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (active) PrimaryBlue else SurfaceWhite,
                     border = BorderStroke(1.dp, if (active) PrimaryBlue else BorderSlate)
                 ) {
@@ -196,7 +170,12 @@ fun AccountsScreen(
             }
         }
 
-        LedgerField(value = search, onValueChange = { search = it }, placeholder = "ابحث بالاسم أو البيان أو التاريخ...")
+        LedgerField(
+            value = search,
+            onValueChange = { search = it },
+            placeholder = "ابحث بالاسم أو البيان أو التاريخ...",
+            modifier = Modifier.testTag("accounts_search_input")
+        )
 
         Column(
             modifier = Modifier
@@ -206,10 +185,10 @@ fun AccountsScreen(
                 .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
-                LedgerHeaderCell("التاريخ", modifier = Modifier.weight(0.95f))
-                LedgerHeaderCell("الطرف", modifier = Modifier.weight(1.05f))
-                LedgerHeaderCell("البيان", modifier = Modifier.weight(1.4f))
+                LedgerHeaderCell("التاريخ / الطرف", modifier = Modifier.weight(1.25f))
+                LedgerHeaderCell("البيان", modifier = Modifier.weight(1.25f))
                 LedgerHeaderCell("المبلغ", modifier = Modifier.weight(0.85f), textAlign = TextAlign.End)
+                LedgerHeaderCell("إجراء", modifier = Modifier.weight(0.9f), textAlign = TextAlign.Center)
             }
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -218,29 +197,134 @@ fun AccountsScreen(
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(filtered.withIndex().toList(), key = { it.value.id }) { (idx, t) ->
+                        val isEditable = t.invoiceId.isNullOrBlank() && t.expenseId.isNullOrBlank()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(if (idx % 2 == 1) TableAltRow else SurfaceWhite)
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                .padding(start = 6.dp, top = 4.dp, bottom = 4.dp, end = 0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            NumText(t.date, fontSize = 10.5.sp, color = TextMuted, modifier = Modifier.weight(0.95f))
-                            Text(t.partyName.ifBlank { "نقدي" }, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.05f))
-                            Text(t.note, fontFamily = AmiriFontFamily, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.4f))
+                            Column(modifier = Modifier.weight(1.25f)) {
+                                Text(
+                                    t.partyName.ifBlank { "نقدي" },
+                                    fontFamily = AmiriFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                NumText(t.date, fontSize = 10.sp, color = TextMuted)
+                            }
+                            Text(
+                                t.note,
+                                fontFamily = AmiriFontFamily,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1.25f)
+                            )
                             NumText(
                                 text = (if (t.amount >= 0) "+" else "") + Formatters.fmt(t.amount),
                                 color = if (t.amount >= 0) DebtRed else IncomeGreen,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 textAlign = TextAlign.End,
                                 modifier = Modifier.weight(0.85f)
                             )
+                            Row(
+                                modifier = Modifier.weight(0.9f),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isEditable) {
+                                    IconButton(
+                                        onClick = { editTarget = t },
+                                        modifier = Modifier.testTag("tx_edit_${t.id}")
+                                    ) {
+                                        Icon(Icons.Filled.Edit, contentDescription = "تعديل الحركة", tint = PrimaryBlue, modifier = Modifier.size(17.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { deleteTarget = t },
+                                        modifier = Modifier.testTag("tx_del_${t.id}")
+                                    ) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "حذف الحركة", tint = DebtRed, modifier = Modifier.size(17.dp))
+                                    }
+                                } else {
+                                    Text(
+                                        "مرتبط",
+                                        fontFamily = AmiriFontFamily,
+                                        fontSize = 10.sp,
+                                        color = TextMuted,
+                                        modifier = Modifier.padding(end = 6.dp)
+                                    )
+                                }
+                            }
                         }
                         HorizontalDivider(color = LedgerLine, thickness = 0.8.dp)
                     }
                 }
             }
         }
+    }
+
+    editTarget?.let { tx ->
+        var date by remember(tx.id) { mutableStateOf(tx.date) }
+        var note by remember(tx.id) { mutableStateOf(tx.note) }
+        var amount by remember(tx.id) { mutableStateOf(Formatters.fmtPlain(abs(tx.amount))) }
+        AlertDialog(
+            onDismissRequest = { editTarget = null },
+            containerColor = SurfaceWhite,
+            title = { Text("تعديل حركة مالية", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("الطرف: ${tx.partyName.ifBlank { "نقدي" }}", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, color = HeaderBlue, fontSize = 13.sp)
+                    Text("التاريخ", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(date, { date = it }, isNumeric = true, placeholder = "YYYY-MM-DD")
+                    Text("المبلغ (${settings.currency})", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(amount, { amount = it }, isNumeric = true)
+                    Text("البيان", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(note, { note = it })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdateTransaction(
+                        tx.id,
+                        date,
+                        note,
+                        Formatters.parseDouble(amount)
+                    ) { editTarget = null }
+                }) {
+                    Text("حفظ التعديل", color = PrimaryBlue, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editTarget = null }) { Text("إلغاء", fontFamily = AmiriFontFamily) }
+            }
+        )
+    }
+
+    deleteTarget?.let { tx ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            containerColor = SurfaceWhite,
+            title = { Text("حذف الحركة المالية", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "هل تريد حذف الحركة \"${tx.note}\" بقيمة ${Formatters.fmt(abs(tx.amount))} ${settings.currency} وعكس أثرها على رصيد ${tx.partyName.ifBlank { "الصندوق" }}؟",
+                    fontFamily = AmiriFontFamily
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteTransaction(tx.id)
+                    deleteTarget = null
+                }) { Text("حذف", color = DebtRed, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("إلغاء", fontFamily = AmiriFontFamily) }
+            }
+        )
     }
 }

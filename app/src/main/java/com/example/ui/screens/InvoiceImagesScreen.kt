@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +69,7 @@ fun InvoiceImagesScreen(
     images: List<InvoiceImageEntity>,
     onBack: () -> Unit,
     onImportImage: (Uri, title: String, invoiceNumber: String?, note: String) -> Unit,
+    onUpdateImage: (InvoiceImageEntity, onDone: () -> Unit) -> Unit = { _, d -> d() },
     onDeleteImage: (InvoiceImageEntity) -> Unit
 ) {
     BackHandler { onBack() }
@@ -74,6 +77,8 @@ fun InvoiceImagesScreen(
 
     var pickedUri by remember { mutableStateOf<Uri?>(null) }
     var viewing by remember { mutableStateOf<InvoiceImageEntity?>(null) }
+    var editing by remember { mutableStateOf<InvoiceImageEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<InvoiceImageEntity?>(null) }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -84,7 +89,7 @@ fun InvoiceImagesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PosActionButton(
@@ -117,10 +122,10 @@ fun InvoiceImagesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                            .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
+                            .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                            .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
                             .clickable { viewing = img }
-                            .padding(4.dp)
+                            .padding(5.dp)
                     ) {
                         AsyncImage(
                             model = File(img.filePath),
@@ -128,8 +133,8 @@ fun InvoiceImagesScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(130.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .height(126.dp)
+                                .clip(RoundedCornerShape(7.dp))
                         )
                         Text(
                             img.title,
@@ -138,15 +143,23 @@ fun InvoiceImagesScreen(
                             fontSize = 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp)
+                            modifier = Modifier.padding(top = 4.dp, start = 3.dp, end = 3.dp)
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            NumText(img.date, fontSize = 10.5.sp, color = TextMuted)
-                            IconButton(onClick = { onDeleteImage(img) }) {
+                            NumText(
+                                img.date,
+                                fontSize = 10.sp,
+                                color = TextMuted,
+                                modifier = Modifier.padding(start = 3.dp).weight(1f)
+                            )
+                            IconButton(onClick = { editing = img }) {
+                                Icon(Icons.Filled.Edit, contentDescription = "تعديل بيانات الصورة", tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { pendingDelete = img }) {
                                 Icon(Icons.Filled.Delete, contentDescription = "حذف الصورة", tint = DebtRed, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -173,10 +186,10 @@ fun InvoiceImagesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                     )
                     LedgerField(title, { title = it }, placeholder = "عنوان الصورة (مثال: فاتورة المورد أحمد)")
-                    LedgerField(invNo, { invNo = it }, isNumeric = true, textAlign = androidx.compose.ui.text.style.TextAlign.Start, placeholder = "رقم الفاتورة (اختياري)")
+                    LedgerField(invNo, { invNo = it }, isNumeric = true, textAlign = TextAlign.Start, placeholder = "رقم الفاتورة (اختياري)")
                     LedgerField(note, { note = it }, placeholder = "ملاحظة (اختياري)")
                 }
             },
@@ -188,6 +201,41 @@ fun InvoiceImagesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pickedUri = null }) { Text("إلغاء", fontFamily = AmiriFontFamily) }
+            }
+        )
+    }
+
+    editing?.let { img ->
+        var title by remember(img.id) { mutableStateOf(img.title) }
+        var invNo by remember(img.id) { mutableStateOf(img.invoiceNumber ?: "") }
+        var note by remember(img.id) { mutableStateOf(img.note) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            containerColor = SurfaceWhite,
+            title = { Text("تعديل بيانات الصورة", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("عنوان الصورة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(title, { title = it }, placeholder = "عنوان الصورة")
+                    Text("رقم الفاتورة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(invNo, { invNo = it }, isNumeric = true, textAlign = TextAlign.Start, placeholder = "اختياري")
+                    Text("ملاحظة", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily)
+                    LedgerField(note, { note = it }, placeholder = "اختياري")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdateImage(
+                        img.copy(
+                            title = title,
+                            invoiceNumber = invNo.trim().ifBlank { null },
+                            note = note
+                        )
+                    ) { editing = null }
+                }) { Text("حفظ التعديل", color = PrimaryBlue, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editing = null }) { Text("إلغاء", fontFamily = AmiriFontFamily) }
             }
         )
     }
@@ -228,7 +276,7 @@ fun InvoiceImagesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(280.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                     )
                     if (!img.invoiceNumber.isNullOrBlank()) {
                         NumText("رقم الفاتورة: #${img.invoiceNumber}", fontWeight = FontWeight.Bold)
@@ -240,6 +288,24 @@ fun InvoiceImagesScreen(
             },
             confirmButton = {
                 TextButton(onClick = { viewing = null }) { Text("إغلاق", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) }
+            }
+        )
+    }
+
+    pendingDelete?.let { img ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = SurfaceWhite,
+            title = { Text("حذف صورة الفاتورة", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) },
+            text = { Text("هل أنت متأكد من حذف الصورة \"${img.title}\" نهائياً من الجهاز؟", fontFamily = AmiriFontFamily) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteImage(img)
+                    pendingDelete = null
+                }) { Text("حذف", color = DebtRed, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("إلغاء", fontFamily = AmiriFontFamily) }
             }
         )
     }

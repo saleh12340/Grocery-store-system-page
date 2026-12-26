@@ -143,6 +143,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY createdAt DESC")
     suspend fun getAll(): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): TransactionEntity?
+
     @Query("SELECT COUNT(*) FROM transactions WHERE partyId = :partyId")
     suspend fun countForParty(partyId: String): Int
 
@@ -196,6 +199,9 @@ interface NoteDao {
 
     @Query("SELECT * FROM notes ORDER BY pinned DESC, createdAt DESC")
     suspend fun getAll(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): NoteEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(note: NoteEntity)

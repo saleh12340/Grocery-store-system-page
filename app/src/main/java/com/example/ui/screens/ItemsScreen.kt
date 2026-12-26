@@ -108,8 +108,7 @@ fun ItemsScreen(
     var historyTarget by remember { mutableStateOf<ItemEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<ItemEntity?>(null) }
 
-    val lowCount = remember(items) { items.count { it.qty <= it.minQty } }
-    val availCount = remember(items) { items.count { it.qty > it.minQty } }
+    val hasLowStock = remember(items) { items.any { it.qty <= it.minQty } }
 
     val filtered = remember(items, search, stockFilter, sortMode) {
         val q = Formatters.toEnDigits(search).trim().lowercase()
@@ -228,9 +227,9 @@ fun ItemsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf(
-                Triple("all", "الكل (${items.size})", PrimaryBlue),
-                Triple("low", "منخفض المخزون ($lowCount)", DebtRed),
-                Triple("available", "متوفر ($availCount)", IncomeGreen)
+                Triple("all", "الكل", PrimaryBlue),
+                Triple("low", "منخفض المخزون", DebtRed),
+                Triple("available", "متوفر", IncomeGreen)
             ).forEach { (key, label, activeColor) ->
                 val active = stockFilter == key
                 Surface(
@@ -248,7 +247,7 @@ fun ItemsScreen(
                             fontSize = 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = if (active) SurfaceWhite else if (key == "low" && lowCount > 0) DebtRed else TextMain
+                            color = if (active) SurfaceWhite else if (key == "low" && hasLowStock) DebtRed else TextMain
                         )
                     }
                 }
