@@ -75,6 +75,23 @@ object Formatters {
         return sdf.format(Date())
     }
 
+    /** Returns Arabic weekday name followed by English YYYY-MM-DD date (e.g., السبت 2026-12-26). */
+    fun todayDisplayAr(date: Date = Date()): String {
+        val dayIndex = SimpleDateFormat("u", Locale.US).format(date).toIntOrNull() ?: 1
+        val dayAr = when (dayIndex) {
+            1 -> "الإثنين"
+            2 -> "الثلاثاء"
+            3 -> "الأربعاء"
+            4 -> "الخميس"
+            5 -> "الجمعة"
+            6 -> "السبت"
+            7 -> "الأحد"
+            else -> ""
+        }
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
+        return "$dayAr $dateStr"
+    }
+
     fun monthPrefix(): String = todayStr().take(7)
 
     fun nowTimeStr(): String {

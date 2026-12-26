@@ -20,8 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -128,9 +130,9 @@ fun PartiesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -144,7 +146,7 @@ fun PartiesScreen(
                 text = "${Formatters.fmt(totalBalance)} ${settings.currency}",
                 color = if (isSupplier) DebtRed else IncomeGreen,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 14.5.sp
             )
         }
 
@@ -152,8 +154,8 @@ fun PartiesScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
                 LedgerHeaderCell("الاسم", modifier = Modifier.weight(1.5f))
@@ -334,6 +336,13 @@ fun PartiesScreen(
 
     statementTarget?.let { party ->
         val txs by observeTransactions(party.id).collectAsState(initial = emptyList())
+        var newestFirst by remember(party.id) { mutableStateOf(false) }
+        val (openingBalance, chronoRows) = remember(party, txs) {
+            ReceiptPrintHelper.computeStatementRows(party, txs)
+        }
+        val displayRows = remember(chronoRows, newestFirst) {
+            if (newestFirst) chronoRows.reversed() else chronoRows
+        }
         AlertDialog(
             onDismissRequest = { statementTarget = null },
             containerColor = SurfaceWhite,
@@ -343,55 +352,106 @@ fun PartiesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("كشف حساب: ${party.name}", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "كشف حساب: ${party.name}",
+                        fontFamily = AmiriFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { newestFirst = !newestFirst }) {
+                        Icon(
+                            Icons.Filled.SwapVert,
+                            contentDescription = if (newestFirst) "الأقدم أولاً" else "الأحدث أولاً",
+                            tint = TextMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(onClick = {
+                        val html = ReceiptPrintHelper.buildStatementHtml(party, txs, settings)
+                        ReceiptPrintHelper.printA4HtmlViaSystem(context, "كشف حساب ${party.name}", html)
+                    }) {
+                        Icon(Icons.Filled.Print, contentDescription = "طباعة أو PDF", tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                    }
                     IconButton(onClick = {
                         val txt = ReceiptPrintHelper.buildStatementText(party, txs, settings)
                         ReceiptPrintHelper.sharePlainText(context, txt, "مشاركة كشف الحساب")
                     }) {
-                        Icon(Icons.Filled.Share, contentDescription = "مشاركة كشف الحساب", tint = PrimaryBlue, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Share, contentDescription = "مشاركة كشف الحساب", tint = IncomeGreen, modifier = Modifier.size(20.dp))
                     }
                 }
             },
             text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 6.dp),
+                            .background(TableAltRow, RoundedCornerShape(8.dp))
+                            .border(0.8.dp, BorderSlate, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("الرصيد الحالي:", fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold)
-                        NumText(
-                            "${Formatters.fmt(party.balance)} ${settings.currency}",
-                            fontWeight = FontWeight.Bold,
-                            color = if (party.balance > 0) DebtRed else IncomeGreen
-                        )
+                        Column {
+                            Text("افتتاحي قبل الحركات", fontFamily = AmiriFontFamily, fontSize = 10.5.sp, color = TextMuted)
+                            NumText(Formatters.fmt(openingBalance), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextMain)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("الترتيب", fontFamily = AmiriFontFamily, fontSize = 10.5.sp, color = TextMuted)
+                            Text(
+                                if (newestFirst) "الأحدث أولاً" else "الأقدم أولاً",
+                                fontFamily = AmiriFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = PrimaryBlue
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("الرصيد الحالي", fontFamily = AmiriFontFamily, fontSize = 10.5.sp, color = TextMuted)
+                            NumText(
+                                "${Formatters.fmt(party.balance)} ${settings.currency}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                color = if (party.balance > 0) (if (isSupplier) DebtRed else IncomeGreen) else TextMain
+                            )
+                        }
                     }
-                    if (txs.isEmpty()) {
+                    if (displayRows.isEmpty()) {
                         Text("لا توجد حركات مسجلة لهذا الحساب", color = TextMuted, fontFamily = AmiriFontFamily)
                     } else {
                         LedgerHeaderRow {
-                            LedgerHeaderCell("التاريخ", modifier = Modifier.weight(1.0f))
-                            LedgerHeaderCell("البيان", modifier = Modifier.weight(1.4f))
-                            LedgerHeaderCell("المبلغ", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End)
+                            LedgerHeaderCell("التاريخ", modifier = Modifier.weight(0.9f))
+                            LedgerHeaderCell("البيان", modifier = Modifier.weight(1.15f))
+                            LedgerHeaderCell("المبلغ", modifier = Modifier.weight(0.8f), textAlign = TextAlign.End)
+                            LedgerHeaderCell("الرصيد", modifier = Modifier.weight(0.85f), textAlign = TextAlign.End)
                         }
-                        LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
-                            items(txs, key = { it.id }) { t ->
+                        LazyColumn(modifier = Modifier.heightIn(max = 290.dp)) {
+                            items(displayRows, key = { it.tx.id }) { row ->
+                                val t = row.tx
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 5.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    NumText(t.date, fontSize = 10.5.sp, color = TextMuted, modifier = Modifier.weight(1.0f))
-                                    Text(t.note, fontFamily = AmiriFontFamily, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.4f))
+                                    NumText(t.date, fontSize = 9.5.sp, color = TextMuted, modifier = Modifier.weight(0.9f))
+                                    Text(t.note, fontFamily = AmiriFontFamily, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.15f))
                                     NumText(
                                         text = (if (t.amount >= 0) "+" else "") + Formatters.fmt(t.amount),
                                         color = if (t.amount >= 0) DebtRed else IncomeGreen,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 10.5.sp,
                                         textAlign = TextAlign.End,
-                                        modifier = Modifier.weight(0.9f)
+                                        modifier = Modifier.weight(0.8f)
+                                    )
+                                    NumText(
+                                        text = Formatters.fmt(row.balanceAfter),
+                                        color = PrimaryBlue,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.weight(0.85f)
                                     )
                                 }
                                 HorizontalDivider(color = LedgerLine, thickness = 0.6.dp)

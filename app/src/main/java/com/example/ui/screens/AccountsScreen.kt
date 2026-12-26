@@ -11,10 +11,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.MoneyOff
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.SettingsEntity
 import com.example.data.TransactionEntity
 import com.example.data.TxTypes
+import com.example.ui.AppScreen
 import com.example.ui.components.LedgerField
 import com.example.ui.components.LedgerHeaderCell
 import com.example.ui.components.LedgerHeaderRow
@@ -39,9 +47,13 @@ import com.example.ui.components.NumText
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.BorderSlate
 import com.example.ui.theme.DebtRed
+import com.example.ui.theme.DebtRedSoft
+import com.example.ui.theme.HeaderBlue
 import com.example.ui.theme.IncomeGreen
+import com.example.ui.theme.IncomeGreenSoft
 import com.example.ui.theme.LedgerLine
 import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueSoft
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TableAltRow
 import com.example.ui.theme.TextMain
@@ -52,6 +64,7 @@ import com.example.util.Formatters
 fun AccountsScreen(
     transactions: List<TransactionEntity>,
     settings: SettingsEntity,
+    onNavigate: (AppScreen) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -96,15 +109,53 @@ fun AccountsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        // Quick Accounting Hub Navigation Strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                Triple("العملاء", Icons.Filled.Group, IncomeGreen to IncomeGreenSoft) to AppScreen.Customers,
+                Triple("الموردون", Icons.Filled.LocalShipping, DebtRed to DebtRedSoft) to AppScreen.Suppliers,
+                Triple("الفواتير", Icons.Filled.ReceiptLong, HeaderBlue to PrimaryBlueSoft) to AppScreen.InvoicesList,
+                Triple("المصروفات", Icons.Filled.MoneyOff, DebtRed to DebtRedSoft) to AppScreen.Expenses
+            ).forEach { (meta, dest) ->
+                val (label, icon, colors) = meta
+                Surface(
+                    onClick = { onNavigate(dest) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = SurfaceWhite,
+                    border = BorderStroke(1.dp, BorderSlate)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .background(colors.second, RoundedCornerShape(7.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(icon, contentDescription = label, tint = colors.first, modifier = Modifier.size(16.dp))
+                        }
+                        Text(label, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = TextMain, maxLines = 1)
+                    }
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
-                .padding(vertical = 6.dp, horizontal = 8.dp),
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
+                .padding(vertical = 8.dp, horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
@@ -151,8 +202,8 @@ fun AccountsScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
                 LedgerHeaderCell("التاريخ", modifier = Modifier.weight(0.95f))

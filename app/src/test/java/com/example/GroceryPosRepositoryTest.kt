@@ -278,4 +278,62 @@ class GroceryPosRepositoryTest {
         assertEquals(0.0, line.qty, 0.001)
         assertEquals(0.0, line.price, 0.001)
     }
+
+    @Test
+    fun `arabic weekday display formats with english date digits`() {
+        val cal = java.util.Calendar.getInstance()
+        cal.set(2026, java.util.Calendar.DECEMBER, 26, 10, 0, 0)
+        val formatted = Formatters.todayDisplayAr(cal.time)
+        assertEquals("السبت 2026-12-26", formatted)
+    }
+
+    @Test
+    fun `statement running balance tracks opening, debts, and payments accurately`() {
+        val party = PartyEntity(
+            id = "p_stmt",
+            type = PartyTypes.CUSTOMER,
+            name = "محمد حسن",
+            balance = 250.0
+        )
+        val txs = listOf(
+            com.example.data.TransactionEntity(
+                id = "t1", partyId = "p_stmt", partyName = "محمد حسن",
+                type = com.example.data.TxTypes.INVOICE, amount = 300.0,
+                date = "2026-12-20", note = "فاتورة بيع 1", createdAt = 100L
+            ),
+            com.example.data.TransactionEntity(
+                id = "t2", partyId = "p_stmt", partyName = "محمد حسن",
+                type = com.example.data.TxTypes.PAYMENT, amount = -150.0,
+                date = "2026-12-22", note = "دفعة نقدية", createdAt = 200L
+            )
+        )
+        // Expected opening = 250 - (300 - 150) = 100
+        val (opening, rows) = com.example.util.ReceiptPrintHelper.computeStatementRows(party, txs)
+        assertEquals(100.0, opening, 0.001)
+        assertEquals(2, rows.size)
+        assertEquals(400.0, rows[0].balanceAfter, 0.001)
+        assertEquals(250.0, rows[1].balanceAfter, 0.001)
+    }
+
+    @Test
+    fun `daily net profit equals sales minus cogs minus expenses`() {
+        val invoices = listOf(
+            InvoiceEntity(id = "s1", number = "1", type = InvoiceTypes.SALE, date = "2026-12-26", total = 1000.0),
+            InvoiceEntity(id = "s_old", number = "2", type = InvoiceTypes.SALE, date = "2026-12-25", total = 500.0)
+        )
+        val lines = listOf(
+            InvoiceLineEntity(id = "l1", invoiceId = "s1", itemId = "i1", name = "أرز", qty = 2.0, price = 500.0, factor = 2.0, cost = 150.0, total = 1000.0),
+            InvoiceLineEntity(id = "l_old", invoiceId = "s_old", itemId = "i1", name = "أرز", qty = 1.0, price = 500.0, factor = 1.0, cost = 150.0, total = 500.0)
+        )
+        val expenses = listOf(
+            com.example.data.ExpenseEntity(id = "e1", title = "كهرباء", amount = 120.0, date = "2026-12-26"),
+            com.example.data.ExpenseEntity(id = "e_old", title = "إيجار", amount = 900.0, date = "2026-12-25")
+        )
+        // todaySales = 1000, todayCOGS = 2 * 2 * 150 = 600, todayExpenses = 120 => net = 280
+        val (sales, exp, net) = com.example.ui.screens.calculateDailyNetProfit(invoices, lines, expenses, "2026-12-26")
+        assertEquals(1000.0, sales, 0.001)
+        assertEquals(120.0, exp, 0.001)
+        assertEquals(280.0, net, 0.001)
+    }
 }
+

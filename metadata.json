@@ -1,6 +1,6 @@
 {
-  "name": "دفتر البقالة",
-  "description": "نظام نقاط بيع ومحاسبة ومخزون متكامل للبقالة يعمل دون إنترنت مع طباعة حرارية ونسخ احتياطي",
+  "name": "بقالة العزي",
+  "description": "نظام نقاط بيع ومحاسبة ومخزون متكامل لبقالة العزي يعمل دون إنترنت مع طباعة حرارية وتقارير PDF ونسخ احتياطي",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -6,9 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,21 +32,35 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoneyOff
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NoteAlt
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,6 +171,9 @@ private fun GroceryPosApp(vm: PosViewModel) {
     val isLocked by vm.isLocked.collectAsStateWithLifecycle()
 
     val menuConfig = remember(settings.menuConfigJson) { vm.getMenuConfig() }
+    val saveableHolder = rememberSaveableStateHolder()
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var openItemsLowOnly by remember { mutableStateOf(false) }
 
     var activeToast by remember { mutableStateOf<ToastMessage?>(null) }
     LaunchedEffect(Unit) {
@@ -200,7 +220,7 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         )
                     }
                     Text(
-                        text = settings.storeName.ifBlank { "بقالة الأمانة" },
+                        text = settings.storeName.ifBlank { "بقالة العزي" },
                         color = Color.White,
                         fontFamily = AmiriFontFamily,
                         fontWeight = FontWeight.Bold,
@@ -209,19 +229,14 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (settings.appLockEnabled && settings.pinCode.length == 4) {
-                        IconButton(onClick = { vm.lockNow() }) {
-                            Icon(Icons.Filled.Lock, contentDescription = "قفل التطبيق", tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
                     Text(
                         text = screen.title,
                         color = Color.White,
                         fontFamily = AmiriFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         modifier = Modifier
-                            .background(Color(0x55000000), RoundedCornerShape(4.dp))
+                            .background(Color(0x38000000), RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                     Spacer(Modifier.width(4.dp))
@@ -232,28 +247,105 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.5.sp,
                         modifier = Modifier
-                            .background(IncomeGreen, RoundedCornerShape(4.dp))
+                            .background(IncomeGreen, RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.testTag("header_more_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "المزيد من الخيارات",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                            containerColor = SurfaceWhite
+                        ) {
+                            OverflowMenuItem("سجل الفواتير", Icons.Filled.ReceiptLong) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.InvoicesList)
+                            }
+                            OverflowMenuItem("فاتورة حرة", Icons.Filled.Description) {
+                                showOverflowMenu = false; vm.openNewInvoice(InvoiceTypes.FREE)
+                            }
+                            HorizontalDivider(color = BorderSlate)
+                            OverflowMenuItem("العملاء", Icons.Filled.Group) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.Customers)
+                            }
+                            OverflowMenuItem("الموردون", Icons.Filled.LocalShipping) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.Suppliers)
+                            }
+                            OverflowMenuItem("المصروفات", Icons.Filled.MoneyOff) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.Expenses)
+                            }
+                            OverflowMenuItem("التقارير المالية", Icons.Filled.Assessment) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.Reports)
+                            }
+                            HorizontalDivider(color = BorderSlate)
+                            OverflowMenuItem("صور الفواتير", Icons.Filled.PhotoLibrary) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.InvoiceImages)
+                            }
+                            OverflowMenuItem("الملاحظات", Icons.Filled.NoteAlt) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.Notes)
+                            }
+                            OverflowMenuItem("الإعدادات والنسخ", Icons.Filled.Settings) {
+                                showOverflowMenu = false; vm.navigate(AppScreen.Settings)
+                            }
+                            if (settings.appLockEnabled && settings.pinCode.length == 4) {
+                                HorizontalDivider(color = BorderSlate)
+                                OverflowMenuItem("قفل التطبيق", Icons.Filled.Lock, tint = DebtRed) {
+                                    showOverflowMenu = false; vm.lockNow()
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            // Inner scrollable content area with ruled ledger lines (header & bottom bar stay fixed)
+            // Inner scrollable content area with clean #F5F7FA surface and light crossfade
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .ruledPaperBackground()
             ) {
-                when (val cur = screen) {
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(120))
+                    },
+                    label = "screen_transition"
+                ) { cur ->
+                    val stateKey = when (cur) {
+                        is AppScreen.InvoiceEditor -> "editor_${cur.invoiceType}_${cur.editing}"
+                        else -> cur::class.simpleName ?: "screen"
+                    }
+                    saveableHolder.SaveableStateProvider(stateKey) {
+                        when (cur) {
                     AppScreen.Home -> HomeScreen(
+                        settings = settings,
                         invoices = invoices,
+                        invoiceLines = allLines,
+                        expenses = expenses,
                         items = items,
                         customers = customers,
+                        suppliers = suppliers,
+                        transactions = transactions,
                         menuConfig = menuConfig,
                         onOpenInvoice = { vm.openNewInvoice(it) },
-                        onNavigate = { vm.navigate(it) }
+                        onOpenLowStockItems = {
+                            openItemsLowOnly = true
+                            vm.navigate(AppScreen.Items)
+                        },
+                        onNavigate = {
+                            if (it == AppScreen.Items) openItemsLowOnly = false
+                            vm.navigate(it)
+                        }
                     )
                     is AppScreen.InvoiceEditor -> {
                         val active = draft
@@ -290,6 +382,8 @@ private fun GroceryPosApp(vm: PosViewModel) {
                     AppScreen.Items -> ItemsScreen(
                         items = items,
                         settings = settings,
+                        initialLowOnly = openItemsLowOnly,
+                        onClearInitialLowOnly = { openItemsLowOnly = false },
                         observeMovements = { vm.observeItemMovements(it) },
                         onBack = { vm.goHome() },
                         onSaveItem = { it, isNew, done -> vm.saveItem(it, isNew, done) },
@@ -321,6 +415,7 @@ private fun GroceryPosApp(vm: PosViewModel) {
                     AppScreen.Accounts -> AccountsScreen(
                         transactions = transactions,
                         settings = settings,
+                        onNavigate = { vm.navigate(it) },
                         onBack = { vm.goHome() }
                     )
                     AppScreen.Expenses -> ExpensesScreen(
@@ -364,33 +459,43 @@ private fun GroceryPosApp(vm: PosViewModel) {
                         onExportBackup = { vm.exportBackupToUri(context, it) },
                         onImportBackup = { vm.importBackupFromUri(context, it) }
                     )
+                    }
+                    }
                 }
             }
 
-            // Fixed Bottom Navigation Bar (respects gesture pill / 3-button nav insets)
-            HorizontalDivider(color = BorderSlate, thickness = 1.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceWhite)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            // Fixed Bottom Navigation Bar (5 exact tabs, respects gesture pill / 3-button nav insets)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = SurfaceWhite,
+                shadowElevation = 4.dp
             ) {
-                BottomNavItem("الرئيسية", Icons.Filled.Home, screen.navKey == "home", Modifier.weight(1f).testTag("nav_home")) {
-                    vm.goHome()
-                }
-                BottomNavItem("بيع", Icons.Filled.PointOfSale, screen.navKey == "sale", Modifier.weight(1f).testTag("nav_sale")) {
-                    vm.openNewInvoice(InvoiceTypes.SALE)
-                }
-                BottomNavItem("شراء", Icons.Filled.ShoppingCart, screen.navKey == "purchase", Modifier.weight(1f).testTag("nav_purchase")) {
-                    vm.openNewInvoice(InvoiceTypes.PURCHASE)
-                }
-                BottomNavItem("الأصناف", Icons.Filled.Inventory2, screen.navKey == "items", Modifier.weight(1f).testTag("nav_items")) {
-                    vm.navigate(AppScreen.Items)
-                }
-                BottomNavItem("التقارير", Icons.Filled.Assessment, screen.navKey == "reports", Modifier.weight(1f).testTag("nav_reports")) {
-                    vm.navigate(AppScreen.Reports)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = BorderSlate, thickness = 1.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        BottomNavItem("الرئيسية", Icons.Filled.Home, screen.navKey == "home", Modifier.weight(1f).testTag("nav_home")) {
+                            vm.goHome()
+                        }
+                        BottomNavItem("المبيعات", Icons.Filled.PointOfSale, screen.navKey == "sale", Modifier.weight(1f).testTag("nav_sale")) {
+                            vm.openNewInvoice(InvoiceTypes.SALE)
+                        }
+                        BottomNavItem("المشتريات", Icons.Filled.ShoppingCart, screen.navKey == "purchase", Modifier.weight(1f).testTag("nav_purchase")) {
+                            vm.openNewInvoice(InvoiceTypes.PURCHASE)
+                        }
+                        BottomNavItem("الأصناف", Icons.Filled.Inventory2, screen.navKey == "items", Modifier.weight(1f).testTag("nav_items")) {
+                            openItemsLowOnly = false
+                            vm.navigate(AppScreen.Items)
+                        }
+                        BottomNavItem("الحسابات", Icons.Filled.AccountBalanceWallet, screen.navKey == "accounts", Modifier.weight(1f).testTag("nav_accounts")) {
+                            vm.navigate(AppScreen.Accounts)
+                        }
+                    }
                 }
             }
         }
@@ -445,6 +550,34 @@ private fun GroceryPosApp(vm: PosViewModel) {
 }
 
 @Composable
+private fun OverflowMenuItem(
+    title: String,
+    icon: ImageVector,
+    tint: Color = HeaderBlue,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = title,
+                fontFamily = AmiriFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = tint,
+                modifier = Modifier.size(19.dp)
+            )
+        },
+        onClick = onClick
+    )
+}
+
+@Composable
 private fun BottomNavItem(
     label: String,
     icon: ImageVector,
@@ -454,8 +587,8 @@ private fun BottomNavItem(
 ) {
     Column(
         modifier = modifier
-            .height(50.dp)
-            .background(if (selected) PrimaryBlueSoft else SurfaceWhite, RoundedCornerShape(6.dp))
+            .height(52.dp)
+            .background(if (selected) PrimaryBlueSoft else SurfaceWhite, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -471,8 +604,9 @@ private fun BottomNavItem(
             color = if (selected) PrimaryBlue else TextMuted,
             fontFamily = AmiriFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            maxLines = 1
+            fontSize = 10.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

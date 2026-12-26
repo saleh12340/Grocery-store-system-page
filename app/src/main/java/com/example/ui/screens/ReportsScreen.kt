@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -168,6 +170,31 @@ fun ReportsScreen(
         ReceiptPrintHelper.sharePlainText(context, txt, "مشاركة التقرير المالي")
     }
 
+    val exportPdfReport = {
+        val periodLabel = when (period) {
+            "today" -> "اليوم ($today)"
+            "month" -> "الشهر ($monthStart إلى $today)"
+            "custom" -> "$activeFrom إلى $activeTo"
+            else -> "كل الفترات"
+        }
+        val htmlRows = listOf(
+            Triple("إجمالي المبيعات (${salesInvoices.size} فاتورة)", totalSales, "green"),
+            Triple("إجمالي المشتريات (${purchaseInvoices.size} فاتورة)", totalPurchases, "blue"),
+            Triple("إجمالي الفواتير الحرة (${freeInvoices.size})", totalFree, ""),
+            Triple("تكلفة الأصناف المباعة", estCost, ""),
+            Triple("إجمالي الربح (قبل المصروفات)", grossProfit, if (grossProfit >= 0) "green" else "red"),
+            Triple("إجمالي المصروفات المسجلة", totalExpenses, "red"),
+            Triple("الربح التقديري الصافي", netProfit, if (netProfit >= 0) "green" else "red"),
+            Triple("المقبوض النقدي (فواتير + قبض)", cashIn, "green"),
+            Triple("المدفوع النقدي (شراء + صرف + مصروف)", cashOut, "red"),
+            Triple("صافي حركة الصندوق المسجلة", netCash, if (netCash >= 0) "blue" else "red"),
+            Triple("ديون العملاء (لنا) — الحالي", custDebts, "green"),
+            Triple("ديون الموردين (علينا) — الحالي", suppDebts, "red")
+        )
+        val html = ReceiptPrintHelper.buildReportHtml(settings, periodLabel, htmlRows, topSelling, lowItems)
+        ReceiptPrintHelper.printA4HtmlViaSystem(context, "تقرير ${settings.storeName.ifBlank { "بقالة العزي" }}", html)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -210,8 +237,8 @@ fun ReportsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
                 LedgerHeaderCell("البند المالي", modifier = Modifier.weight(1.7f))
@@ -247,8 +274,8 @@ fun ReportsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
                 LedgerHeaderCell("الأصناف الأكثر مبيعاً", modifier = Modifier.weight(1.6f))
@@ -279,8 +306,8 @@ fun ReportsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
                 LedgerHeaderCell("الأصناف الناقصة (${lowItems.size})", modifier = Modifier.weight(1.6f))
@@ -317,13 +344,25 @@ fun ReportsScreen(
             NumText(filteredMoves.size.toString(), color = WarnAmber, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
         }
 
-        PosActionButton(
-            text = "مشاركة وتصدير التقرير",
-            containerColor = PrimaryBlue,
-            onClick = shareSummary,
-            icon = { Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PosActionButton(
+                text = "طباعة / تصدير PDF",
+                containerColor = HeaderBlue,
+                onClick = exportPdfReport,
+                icon = { Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.weight(1f).testTag("reports_pdf_btn")
+            )
+            PosActionButton(
+                text = "مشاركة النص",
+                containerColor = PrimaryBlue,
+                onClick = shareSummary,
+                icon = { Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.weight(1f).testTag("reports_share_btn")
+            )
+        }
     }
 }
 

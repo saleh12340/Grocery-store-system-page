@@ -131,8 +131,8 @@ fun InvoiceEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -270,8 +270,8 @@ fun InvoiceEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PrimaryBlueSoft, RoundedCornerShape(6.dp))
-                .border(1.dp, PrimaryBlueBorder, RoundedCornerShape(6.dp))
+                .background(PrimaryBlueSoft, RoundedCornerShape(10.dp))
+                .border(1.dp, PrimaryBlueBorder, RoundedCornerShape(10.dp))
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -426,8 +426,8 @@ fun InvoiceEditorScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
                 LedgerHeaderCell("الإجمالي", modifier = Modifier.weight(0.95f), textAlign = TextAlign.Center)
@@ -473,8 +473,8 @@ fun InvoiceEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {

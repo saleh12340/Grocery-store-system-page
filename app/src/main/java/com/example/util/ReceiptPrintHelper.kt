@@ -68,7 +68,7 @@ object ReceiptPrintHelper {
         settings: SettingsEntity
     ): String {
         val sb = StringBuilder()
-        sb.appendLine(settings.storeName.ifBlank { "بقالة الأمانة" })
+        sb.appendLine(settings.storeName.ifBlank { "بقالة العزي" })
         if (settings.storePhone.isNotBlank()) sb.appendLine("هاتف: ${Formatters.toEnDigits(settings.storePhone)}")
         if (settings.storeAddress.isNotBlank()) sb.appendLine(settings.storeAddress)
         sb.appendLine("----------------------------")
@@ -94,20 +94,44 @@ object ReceiptPrintHelper {
         return sb.toString()
     }
 
+    data class StatementRow(val tx: TransactionEntity, val balanceAfter: Double)
+
+    /**
+     * Computes chronological running balances ending at the party's exact current balance.
+     * Returns pair of (openingBalance, chronologicalRowsOldestFirst).
+     */
+    fun computeStatementRows(
+        party: PartyEntity,
+        txs: List<TransactionEntity>
+    ): Pair<Double, List<StatementRow>> {
+        val chronological = txs.sortedWith(compareBy<TransactionEntity> { it.date }.thenBy { it.createdAt })
+        val txSum = chronological.sumOf { it.amount }
+        val openingBalance = Formatters.round2(party.balance - txSum)
+        var running = openingBalance
+        val rows = chronological.map { tx ->
+            running = Formatters.round2(running + tx.amount)
+            StatementRow(tx = tx, balanceAfter = running)
+        }
+        return openingBalance to rows
+    }
+
     fun buildStatementText(
         party: PartyEntity,
         txs: List<TransactionEntity>,
         settings: SettingsEntity
     ): String {
+        val (opening, rows) = computeStatementRows(party, txs)
         val sb = StringBuilder()
-        sb.appendLine(settings.storeName.ifBlank { "بقالة الأمانة" })
+        sb.appendLine(settings.storeName.ifBlank { "بقالة العزي" })
         sb.appendLine("كشف حساب: ${party.name}")
         if (party.phone.isNotBlank()) sb.appendLine("هاتف: ${Formatters.toEnDigits(party.phone)}")
-        sb.appendLine("التاريخ: ${Formatters.todayStr()}")
+        sb.appendLine("التاريخ: ${Formatters.todayDisplayAr()}")
         sb.appendLine("----------------------------")
-        for (t in txs.sortedByDescending { it.createdAt }) {
+        sb.appendLine("الرصيد الافتتاحي قبل الحركات: ${Formatters.fmt(opening)} ${settings.currency}")
+        for (row in rows) {
+            val t = row.tx
             val sign = if (t.amount >= 0) "+" else ""
-            sb.appendLine("${t.date} | ${t.note}: $sign${Formatters.fmt(t.amount)}")
+            sb.appendLine("${t.date} | ${t.note}: $sign${Formatters.fmt(t.amount)} | الرصيد: ${Formatters.fmt(row.balanceAfter)}")
         }
         sb.appendLine("----------------------------")
         sb.appendLine("الرصيد الحالي: ${Formatters.fmt(party.balance)} ${settings.currency}")
@@ -163,7 +187,7 @@ object ReceiptPrintHelper {
                 .setLineSpacing(0f, 1.05f)
                 .build().height
         }
-        estimatedH += measureTextH(settings.storeName.ifBlank { "بقالة الأمانة" }, titlePaint)
+        estimatedH += measureTextH(settings.storeName.ifBlank { "بقالة العزي" }, titlePaint)
         if (settings.storePhone.isNotBlank()) estimatedH += measureTextH(settings.storePhone, numPaint)
         if (settings.storeAddress.isNotBlank()) estimatedH += measureTextH(settings.storeAddress, bodyPaint)
         estimatedH += 95f
@@ -208,7 +232,7 @@ object ReceiptPrintHelper {
         }
 
         // Header
-        drawRtl(settings.storeName.ifBlank { "بقالة الأمانة" }, titlePaint, pad, contentW, Layout.Alignment.ALIGN_CENTER)
+        drawRtl(settings.storeName.ifBlank { "بقالة العزي" }, titlePaint, pad, contentW, Layout.Alignment.ALIGN_CENTER)
         if (settings.storePhone.isNotBlank()) {
             drawRtl(Formatters.toEnDigits(settings.storePhone), numPaint, pad, contentW, Layout.Alignment.ALIGN_CENTER)
         }
@@ -352,6 +376,185 @@ object ReceiptPrintHelper {
         webView.loadDataWithBaseURL(null, wrapped, "text/html", "UTF-8", null)
     }
 
+    /** Launches Android PrintManager with clean A4 RTL HTML (allows saving directly as PDF or printing). */
+    fun printA4HtmlViaSystem(
+        context: Context,
+        jobName: String,
+        htmlBody: String
+    ) {
+        val webView = WebView(context)
+        webView.settings.javaScriptEnabled = false
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+            override fun onPageFinished(view: WebView?, url: String?) {
+                val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                val adapter = webView.createPrintDocumentAdapter(jobName)
+                val attrs = PrintAttributes.Builder()
+                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                    .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                    .setMinMargins(PrintAttributes.Margins(394, 394, 394, 394))
+                    .build()
+                printManager.print(jobName, adapter, attrs)
+            }
+        }
+        val wrapped = """
+            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/>
+            <style>
+              @page { size: A4; margin: 12mm; }
+              body { font-family: 'Amiri', Georgia, serif; color: #1A2233; background: #fff; font-size: 13px; margin: 0; }
+              .header { background: #0F4C9C; color: #fff; padding: 12px 16px; border-radius: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+              .title { font-size: 20px; font-weight: bold; }
+              .sub { font-size: 12px; opacity: 0.92; }
+              .summary-grid { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+              .card { flex: 1; min-width: 140px; border: 1px solid #DDE3EC; border-radius: 8px; padding: 8px 10px; background: #F5F7FA; }
+              .card .lbl { font-size: 11px; color: #5F6B7A; }
+              .card .val { font-size: 16px; font-weight: bold; margin-top: 2px; }
+              .num { font-family: sans-serif; direction: ltr; display: inline-block; unicode-bidi: embed; }
+              .green { color: #28A745; }
+              .red { color: #DC3545; }
+              .blue { color: #1E6FEB; }
+              h3 { color: #0F4C9C; margin: 12px 0 6px; font-size: 14px; border-bottom: 2px solid #1E6FEB; padding-bottom: 3px; }
+              table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 12px; }
+              th { background: #EEF3FA; color: #0F4C9C; padding: 6px 8px; border: 1px solid #DDE3EC; text-align: right; }
+              td { padding: 5px 8px; border: 1px solid #E3E8F0; }
+              tr:nth-child(even) td { background: #F9FBFD; }
+              .footer { margin-top: 14px; text-align: center; font-size: 11px; color: #5F6B7A; border-top: 1px solid #DDE3EC; padding-top: 6px; }
+            </style></head><body>$htmlBody</body></html>
+        """.trimIndent()
+        webView.loadDataWithBaseURL(null, wrapped, "text/html", "UTF-8", null)
+    }
+
+    private fun escapeHtml(s: String): String =
+        Formatters.toEnDigits(s)
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+
+    fun buildStatementHtml(
+        party: PartyEntity,
+        txs: List<TransactionEntity>,
+        settings: SettingsEntity
+    ): String {
+        val (opening, rows) = computeStatementRows(party, txs)
+        val isSupplier = party.type == com.example.data.PartyTypes.SUPPLIER
+        val balColor = if (party.balance > 0) (if (isSupplier) "red" else "green") else "blue"
+        val tableRows = rows.joinToString("") { row ->
+            val t = row.tx
+            val sign = if (t.amount >= 0) "+" else ""
+            val amtCls = if (t.amount >= 0) "red" else "green"
+            """
+            <tr>
+              <td><span class="num">${escapeHtml(t.date)}</span></td>
+              <td>${escapeHtml(t.note)}</td>
+              <td style="text-align:left"><span class="num $amtCls" style="font-weight:bold">$sign${Formatters.fmt(t.amount)}</span></td>
+              <td style="text-align:left"><span class="num" style="font-weight:bold">${Formatters.fmt(row.balanceAfter)}</span></td>
+            </tr>
+            """.trimIndent()
+        }
+        return """
+            <div class="header">
+              <div>
+                <div class="title">${escapeHtml(settings.storeName.ifBlank { "بقالة العزي" })}</div>
+                <div class="sub">كشف حساب تفصيلي: ${escapeHtml(party.name)} ${if (party.phone.isNotBlank()) " | هاتف: <span class='num'>${escapeHtml(party.phone)}</span>" else ""}</div>
+              </div>
+              <div class="sub"><span class="num">${Formatters.todayDisplayAr()}</span></div>
+            </div>
+            <div class="summary-grid">
+              <div class="card"><div class="lbl">الرصيد الافتتاحي قبل الحركات</div><div class="val num">${Formatters.fmt(opening)} ${escapeHtml(settings.currency)}</div></div>
+              <div class="card"><div class="lbl">عدد الحركات</div><div class="val num">${rows.size}</div></div>
+              <div class="card"><div class="lbl">الرصيد الحالي</div><div class="val num $balColor">${Formatters.fmt(party.balance)} ${escapeHtml(settings.currency)}</div></div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:18%">التاريخ</th>
+                  <th>البيان</th>
+                  <th style="width:18%;text-align:left">المبلغ</th>
+                  <th style="width:20%;text-align:left">الرصيد بعد الحركة</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>-</td>
+                  <td><strong>الرصيد الافتتاحي</strong></td>
+                  <td style="text-align:left">-</td>
+                  <td style="text-align:left"><span class="num" style="font-weight:bold">${Formatters.fmt(opening)}</span></td>
+                </tr>
+                $tableRows
+              </tbody>
+            </table>
+            <div class="footer">${escapeHtml(settings.storeName.ifBlank { "بقالة العزي" })} — طُبع بواسطة النظام المحلي</div>
+        """.trimIndent()
+    }
+
+    fun buildReportHtml(
+        settings: SettingsEntity,
+        periodLabel: String,
+        rows: List<Triple<String, Double, String>>,
+        topSelling: List<Triple<String, Double, Double>>,
+        lowItems: List<com.example.data.ItemEntity>
+    ): String {
+        val finRows = rows.joinToString("") { (label, value, colorCls) ->
+            """
+            <tr>
+              <td>${escapeHtml(label)}</td>
+              <td style="text-align:left"><span class="num $colorCls" style="font-weight:bold">${Formatters.fmt(value)} ${escapeHtml(settings.currency)}</span></td>
+            </tr>
+            """.trimIndent()
+        }
+        val topRows = if (topSelling.isEmpty()) {
+            """<tr><td colspan="3" style="text-align:center;color:#5F6B7A">لا توجد مبيعات في هذه الفترة</td></tr>"""
+        } else {
+            topSelling.joinToString("") { (name, qty, sum) ->
+                """
+                <tr>
+                  <td>${escapeHtml(name)}</td>
+                  <td style="text-align:center"><span class="num">${Formatters.fmtQty(qty)}</span></td>
+                  <td style="text-align:left"><span class="num green" style="font-weight:bold">${Formatters.fmt(sum)}</span></td>
+                </tr>
+                """.trimIndent()
+            }
+        }
+        val lowRows = if (lowItems.isEmpty()) {
+            """<tr><td colspan="3" style="text-align:center;color:#28A745">لا توجد أصناف ناقصة حالياً</td></tr>"""
+        } else {
+            lowItems.joinToString("") { item ->
+                """
+                <tr>
+                  <td>${escapeHtml(item.name)}</td>
+                  <td style="text-align:center"><span class="num red" style="font-weight:bold">${Formatters.fmtQty(item.qty)}</span> ${escapeHtml(item.baseUnit)}</td>
+                  <td style="text-align:center"><span class="num">${Formatters.fmtQty(item.minQty)}</span></td>
+                </tr>
+                """.trimIndent()
+            }
+        }
+        return """
+            <div class="header">
+              <div>
+                <div class="title">${escapeHtml(settings.storeName.ifBlank { "بقالة العزي" })}</div>
+                <div class="sub">التقرير المالي والمخزني — ${escapeHtml(periodLabel)}</div>
+              </div>
+              <div class="sub"><span class="num">${Formatters.todayDisplayAr()}</span></div>
+            </div>
+            <h3>ملخص المؤشرات المالية</h3>
+            <table>
+              <thead><tr><th>البند المالي</th><th style="width:28%;text-align:left">المبلغ</th></tr></thead>
+              <tbody>$finRows</tbody>
+            </table>
+            <h3>الأصناف الأكثر مبيعاً</h3>
+            <table>
+              <thead><tr><th>الصنف</th><th style="width:18%;text-align:center">الكمية</th><th style="width:24%;text-align:left">الإجمالي</th></tr></thead>
+              <tbody>$topRows</tbody>
+            </table>
+            <h3>تنبيهات النواقص (${lowItems.size})</h3>
+            <table>
+              <thead><tr><th>الصنف</th><th style="width:22%;text-align:center">المتوفر</th><th style="width:18%;text-align:center">حد التنبيه</th></tr></thead>
+              <tbody>$lowRows</tbody>
+            </table>
+            <div class="footer">${escapeHtml(settings.storeName.ifBlank { "بقالة العزي" })} — تقرير مُصدّر محلياً بدون إنترنت</div>
+        """.trimIndent()
+    }
+
     fun buildReceiptHtml(
         inv: InvoiceEntity,
         lines: List<InvoiceLineEntity>,
@@ -382,7 +585,7 @@ object ReceiptPrintHelper {
         } else ""
         return """
             <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px">
-              <div style="font-size:15px;font-weight:700">${esc(settings.storeName.ifBlank { "بقالة الأمانة" })}</div>
+              <div style="font-size:15px;font-weight:700">${esc(settings.storeName.ifBlank { "بقالة العزي" })}</div>
               ${if (settings.storePhone.isNotBlank()) "<div class='num'>${esc(settings.storePhone)}</div>" else ""}
               ${if (settings.storeAddress.isNotBlank()) "<div>${esc(settings.storeAddress)}</div>" else ""}
               <div style="font-weight:700">${typeLabel(inv.type)} # <span class="num">${esc(inv.number)}</span></div>

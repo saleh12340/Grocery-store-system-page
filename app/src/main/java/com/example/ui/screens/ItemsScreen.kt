@@ -23,8 +23,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,11 +65,14 @@ import com.example.ui.theme.DebtRedSoft
 import com.example.ui.theme.IncomeGreen
 import com.example.ui.theme.LedgerLine
 import com.example.ui.theme.PrimaryBlue
+import com.example.ui.theme.PrimaryBlueSoft
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TableAltRow
 import com.example.ui.theme.TextMain
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.WarnAmber
+import com.example.ui.theme.WarnAmberBorder
+import com.example.ui.theme.WarnAmberSoft
 import com.example.util.Formatters
 import kotlinx.coroutines.flow.Flow
 
@@ -73,6 +80,8 @@ import kotlinx.coroutines.flow.Flow
 fun ItemsScreen(
     items: List<ItemEntity>,
     settings: SettingsEntity,
+    initialLowOnly: Boolean = false,
+    onClearInitialLowOnly: () -> Unit = {},
     observeMovements: (String) -> Flow<List<StockMovementEntity>>,
     onBack: () -> Unit,
     onSaveItem: (ItemEntity, isNew: Boolean, onDone: () -> Unit) -> Unit,
@@ -82,29 +91,59 @@ fun ItemsScreen(
     BackHandler { onBack() }
 
     var search by remember { mutableStateOf("") }
-    var lowOnly by remember { mutableStateOf(false) }
+    var stockFilter by remember { mutableStateOf(if (initialLowOnly) "low" else "all") } // all, low, available
+    var sortMode by remember { mutableStateOf("name") } // name, qty_asc, price_desc, updated_desc
+    var showSortMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialLowOnly) {
+        if (initialLowOnly) {
+            stockFilter = "low"
+            onClearInitialLowOnly()
+        }
+    }
+
     var editingItem by remember { mutableStateOf<ItemEntity?>(null) }
     var isNewItem by remember { mutableStateOf(false) }
     var adjustTarget by remember { mutableStateOf<ItemEntity?>(null) }
     var historyTarget by remember { mutableStateOf<ItemEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<ItemEntity?>(null) }
 
-    val filtered = remember(items, search, lowOnly) {
+    val lowCount = remember(items) { items.count { it.qty <= it.minQty } }
+    val availCount = remember(items) { items.count { it.qty > it.minQty } }
+
+    val filtered = remember(items, search, stockFilter, sortMode) {
         val q = Formatters.toEnDigits(search).trim().lowercase()
-        items.filter { it ->
-            val matchLow = !lowOnly || it.qty <= it.minQty
+        val matched = items.filter { it ->
+            val matchFilter = when (stockFilter) {
+                "low" -> it.qty <= it.minQty
+                "available" -> it.qty > it.minQty
+                else -> true
+            }
             val matchQ = q.isEmpty() || it.name.lowercase().contains(q) || it.barcode.lowercase().contains(q)
-            matchLow && matchQ
+            matchFilter && matchQ
+        }
+        when (sortMode) {
+            "qty_asc" -> matched.sortedBy { it.qty }
+            "price_desc" -> matched.sortedByDescending { it.sellPrice }
+            "updated_desc" -> matched.sortedByDescending { it.updatedAt }
+            else -> matched.sortedBy { it.name.lowercase() }
         }
     }
-    val lowCount = remember(items) { items.count { it.qty <= it.minQty } }
+
+    val sortLabel = when (sortMode) {
+        "qty_asc" -> "الأقل كمية"
+        "price_desc" -> "الأعلى سعراً"
+        "updated_desc" -> "الأحدث تعديلاً"
+        else -> "الاسم"
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        // Search + Sort + Add row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -118,6 +157,51 @@ fun ItemsScreen(
                     .weight(1f)
                     .testTag("items_search_input")
             )
+            Box {
+                Surface(
+                    onClick = { showSortMenu = true },
+                    shape = RoundedCornerShape(8.dp),
+                    color = SurfaceWhite,
+                    border = BorderStroke(1.dp, BorderSlate),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("items_sort_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Filled.Sort, contentDescription = "ترتيب", tint = PrimaryBlue, modifier = Modifier.size(18.dp))
+                        Text(sortLabel, fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = TextMain, maxLines = 1)
+                    }
+                }
+                DropdownMenu(
+                    expanded = showSortMenu,
+                    onDismissRequest = { showSortMenu = false },
+                    containerColor = SurfaceWhite
+                ) {
+                    listOf(
+                        "name" to "الاسم (أ-ي)",
+                        "qty_asc" to "الأقل كمية",
+                        "price_desc" to "الأعلى سعراً",
+                        "updated_desc" to "الأحدث تعديلاً"
+                    ).forEach { (key, label) ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    label,
+                                    fontFamily = AmiriFontFamily,
+                                    fontWeight = if (sortMode == key) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (sortMode == key) PrimaryBlue else TextMain
+                                )
+                            },
+                            onClick = {
+                                sortMode = key
+                                showSortMenu = false
+                            }
+                        )
+                    }
+                }
+            }
             PosActionButton(
                 text = "صنف",
                 containerColor = PrimaryBlue,
@@ -137,58 +221,51 @@ fun ItemsScreen(
             )
         }
 
+        // Filter Chips: الكل / منخفض المخزون / متوفر
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                onClick = { lowOnly = false },
-                shape = RoundedCornerShape(5.dp),
-                color = if (!lowOnly) PrimaryBlue else SurfaceWhite,
-                border = BorderStroke(1.dp, if (!lowOnly) PrimaryBlue else BorderSlate),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
-                    Text(
-                        "كل الأصناف (${items.size})",
-                        fontFamily = AmiriFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = if (!lowOnly) SurfaceWhite else TextMain
-                    )
-                }
-            }
-            Surface(
-                onClick = { lowOnly = true },
-                shape = RoundedCornerShape(5.dp),
-                color = if (lowOnly) DebtRed else SurfaceWhite,
-                border = BorderStroke(1.dp, if (lowOnly) DebtRed else BorderSlate),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
-                    Text(
-                        "النواقص فقط ($lowCount)",
-                        fontFamily = AmiriFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = if (lowOnly) SurfaceWhite else if (lowCount > 0) DebtRed else TextMain
-                    )
+            listOf(
+                Triple("all", "الكل (${items.size})", PrimaryBlue),
+                Triple("low", "منخفض المخزون ($lowCount)", DebtRed),
+                Triple("available", "متوفر ($availCount)", IncomeGreen)
+            ).forEach { (key, label, activeColor) ->
+                val active = stockFilter == key
+                Surface(
+                    onClick = { stockFilter = key },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (active) activeColor else SurfaceWhite,
+                    border = BorderStroke(1.dp, if (active) activeColor else BorderSlate),
+                    modifier = Modifier.weight(1f).heightIn(min = 42.dp).testTag("items_filter_$key")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+                        Text(
+                            label,
+                            fontFamily = AmiriFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (active) SurfaceWhite else if (key == "low" && lowCount > 0) DebtRed else TextMain
+                        )
+                    }
                 }
             }
         }
 
-        // Compact ledger table
+        // Compact white ledger table
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(SurfaceWhite, RoundedCornerShape(6.dp))
-                .border(1.dp, LedgerLine, RoundedCornerShape(6.dp))
+                .background(SurfaceWhite, RoundedCornerShape(10.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
         ) {
             LedgerHeaderRow {
-                LedgerHeaderCell("الصنف", modifier = Modifier.weight(1.6f))
-                LedgerHeaderCell("المتوفر", modifier = Modifier.weight(0.85f), textAlign = TextAlign.Center)
+                LedgerHeaderCell("الصنف / الباركود", modifier = Modifier.weight(1.6f))
+                LedgerHeaderCell("الكمية / الحد", modifier = Modifier.weight(0.9f), textAlign = TextAlign.Center)
                 LedgerHeaderCell("شراء", modifier = Modifier.weight(0.65f), textAlign = TextAlign.Center)
                 LedgerHeaderCell("بيع", modifier = Modifier.weight(0.65f), textAlign = TextAlign.Center)
                 LedgerHeaderCell("إجراء", modifier = Modifier.weight(1.3f), textAlign = TextAlign.Center)
@@ -234,14 +311,33 @@ fun ItemsScreen(
                                     NumText(sub, fontSize = 10.sp, color = TextMuted)
                                 }
                             }
-                            Column(modifier = Modifier.weight(0.85f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(modifier = Modifier.weight(0.9f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 NumText(
                                     Formatters.fmtQty(item.qty),
                                     fontWeight = FontWeight.Bold,
                                     color = if (isLow) DebtRed else IncomeGreen,
                                     fontSize = 12.5.sp
                                 )
-                                Text(item.baseUnit, fontFamily = AmiriFontFamily, fontSize = 10.sp, color = TextMuted)
+                                Text(
+                                    text = "${item.baseUnit} / حد ${Formatters.fmtQty(item.minQty)}",
+                                    fontFamily = AmiriFontFamily,
+                                    fontSize = 9.5.sp,
+                                    color = if (isLow) DebtRed else TextMuted,
+                                    maxLines = 1
+                                )
+                                if (isLow) {
+                                    Text(
+                                        text = "ناقص",
+                                        fontFamily = AmiriFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.sp,
+                                        color = WarnAmber,
+                                        modifier = Modifier
+                                            .background(WarnAmberSoft, RoundedCornerShape(4.dp))
+                                            .border(0.6.dp, WarnAmberBorder, RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
                             }
                             NumText(
                                 Formatters.fmt(item.buyPrice),

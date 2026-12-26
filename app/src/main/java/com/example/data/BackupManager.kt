@@ -168,7 +168,7 @@ object BackupManager {
         val settings = if (settingsObj != null) {
             SettingsEntity(
                 key = "app_settings",
-                storeName = settingsObj.optString("storeName", "بقالة الأمانة"),
+                storeName = settingsObj.optString("storeName", "بقالة العزي"),
                 storePhone = settingsObj.optString("storePhone", ""),
                 storeAddress = settingsObj.optString("storeAddress", ""),
                 currency = settingsObj.optString("currency", "ر.ي"),

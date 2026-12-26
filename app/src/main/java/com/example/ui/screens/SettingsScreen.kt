@@ -248,7 +248,7 @@ fun SettingsScreen(
                     val safeLock = appLockEnabled && pinCode.length == 4
                     onSaveSettings(
                         settings.copy(
-                            storeName = storeName.trim().ifBlank { "بقالة الأمانة" },
+                            storeName = storeName.trim().ifBlank { "بقالة العزي" },
                             storePhone = Formatters.toEnDigits(storePhone).trim(),
                             storeAddress = storeAddress.trim(),
                             currency = currency.trim().ifBlank { "ر.ي" },

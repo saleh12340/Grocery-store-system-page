@@ -228,7 +228,7 @@ data class AuditLogEntity(
 @Entity(tableName = "settings")
 data class SettingsEntity(
     @PrimaryKey val key: String = "app_settings",
-    val storeName: String = "بقالة الأمانة",
+    val storeName: String = "بقالة العزي",
     val storePhone: String = "",
     val storeAddress: String = "",
     val currency: String = "ر.ي",

@@ -2,43 +2,43 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Exact ruled ledger accounting palette
-val PaperBackground = Color(0xFFF8F9F5)
-val LedgerLine = Color(0xFFDCE2D5)
-val LedgerLineSubtle = Color(0x61CBD5E1)
-val TableHeaderBg = Color(0xFFE9EEF5)
-val TableHeaderFg = Color(0xFF1E3A8A)
-val TableAltRow = Color(0xFFFDFEFB)
+// Commercial POS identity palette — بقالة العزي
+val PaperBackground = Color(0xFFF5F7FA)
+val LedgerLine = Color(0xFFE3E8F0)
+val LedgerLineSubtle = Color(0x33D0D8E4)
+val TableHeaderBg = Color(0xFFEEF3FA)
+val TableHeaderFg = Color(0xFF0F4C9C)
+val TableAltRow = Color(0xFFF9FBFD)
 
 // Primary Blue (Main actions & headers)
-val PrimaryBlue = Color(0xFF1D4ED8)
-val HeaderBlue = Color(0xFF1E40AF)
-val PrimaryBlueSoft = Color(0xFFEFF6FF)
-val PrimaryBlueBorder = Color(0xFFBFDBFE)
+val PrimaryBlue = Color(0xFF1E6FEB)
+val HeaderBlue = Color(0xFF0F4C9C)
+val PrimaryBlueSoft = Color(0xFFEAF2FE)
+val PrimaryBlueBorder = Color(0xFFC2DAFC)
 
 // Income / Cash / Receivables Green
-val IncomeGreen = Color(0xFF15803D)
-val IncomeGreenSoft = Color(0xFFECFDF5)
-val IncomeGreenBorder = Color(0xFFA7F3D0)
+val IncomeGreen = Color(0xFF28A745)
+val IncomeGreenSoft = Color(0xFFEBF7EE)
+val IncomeGreenBorder = Color(0xFFB7E4C1)
 
 // Debt / Payables / Expenses Red
-val DebtRed = Color(0xFFB91C1C)
-val DebtRedSoft = Color(0xFFFEF2F2)
-val DebtRedBorder = Color(0xFFFECACA)
+val DebtRed = Color(0xFFDC3545)
+val DebtRedSoft = Color(0xFFFDEEEF)
+val DebtRedBorder = Color(0xFFF5C2C7)
 
 // Warning / Low Stock Amber
-val WarnAmber = Color(0xFFB45309)
-val WarnAmberSoft = Color(0xFFFFFBEB)
-val WarnAmberBorder = Color(0xFFFDE68A)
+val WarnAmber = Color(0xFFD97706)
+val WarnAmberSoft = Color(0xFFFFF7E6)
+val WarnAmberBorder = Color(0xFFFCE0A2)
 
-// Free Invoice Indigo
-val IndigoFree = Color(0xFF4338CA)
-val IndigoFreeSoft = Color(0xFFEEF2FF)
-val IndigoFreeBorder = Color(0xFFC7D2FE)
+// Free Invoice Indigo (harmonized with brand blue)
+val IndigoFree = Color(0xFF3949AB)
+val IndigoFreeSoft = Color(0xFFEDF0FA)
+val IndigoFreeBorder = Color(0xFFC5CBEB)
 
 // Neutrals
-val TextMain = Color(0xFF1F2937)
-val TextMuted = Color(0xFF64748B)
-val BorderSlate = Color(0xFFCBD5E1)
+val TextMain = Color(0xFF1A2233)
+val TextMuted = Color(0xFF5F6B7A)
+val BorderSlate = Color(0xFFDDE3EC)
 val SurfaceWhite = Color(0xFFFFFFFF)
-val SoftSlate = Color(0xFFF1F5F9)
+val SoftSlate = Color(0xFFF0F4F8)

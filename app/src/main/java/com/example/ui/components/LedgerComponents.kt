@@ -51,22 +51,13 @@ import com.example.ui.theme.TextMain
 import com.example.ui.theme.TextMuted
 import com.example.util.Formatters
 
-/** Applies the subtle ruled-notebook horizontal lines across the scrollable content region. */
-fun Modifier.ruledPaperBackground(): Modifier = this
-    .background(PaperBackground)
-    .drawBehind {
-        val spacingPx = 28.dp.toPx()
-        var y = spacingPx
-        while (y < size.height) {
-            drawLine(
-                color = LedgerLineSubtle,
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = 1.dp.toPx()
-            )
-            y += spacingPx
-        }
-    }
+/** Applies the clean #F5F7FA commercial background surface across scrollable content. */
+fun Modifier.ruledPaperBackground(): Modifier = this.background(PaperBackground)
+
+/** Clean white elevated card container matching بقالة العزي commercial identity. */
+fun Modifier.posCard(): Modifier = this
+    .background(SurfaceWhite, RoundedCornerShape(10.dp))
+    .border(1.dp, BorderSlate, RoundedCornerShape(10.dp))
 
 /** Displays numbers in strict LTR English tabular font (Inter) regardless of RTL app direction. */
 @Composable
@@ -124,9 +115,9 @@ fun LedgerField(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = minHeightDp.dp)
-                .background(SurfaceWhite, RoundedCornerShape(5.dp))
-                .border(1.dp, BorderSlate, RoundedCornerShape(5.dp))
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .background(SurfaceWhite, RoundedCornerShape(8.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(8.dp))
+                .padding(horizontal = 9.dp, vertical = 7.dp),
             singleLine = singleLine,
             maxLines = maxLines,
             textStyle = LocalTextStyle.current.copy(
@@ -214,7 +205,7 @@ fun PosActionButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -253,7 +244,7 @@ fun PosOutlineButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, borderColor),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = SurfaceWhite,
