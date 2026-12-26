@@ -21,11 +21,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (required by Robolectric Android 16 / SDK 36)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -72,6 +72,19 @@ jobs:
         with:
           cache-read-only: false
 
+      # Build and publish the installable APK before tests so a test failure
+      # does not prevent the user from receiving a debug build.
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GroceryPOS-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Run unit & Robolectric tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
@@ -83,17 +96,6 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 14
-
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: GroceryPOS-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Check release signing secrets
         id: check_signing
