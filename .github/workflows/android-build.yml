@@ -52,17 +52,13 @@ jobs:
 
       - name: Restore debug keystore
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 --decode debug.keystore.base64 > debug.keystore
-          else
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -s debug.keystore.base64 ]; then
+            echo "::error::debug.keystore.base64 is missing or empty! Refusing to generate a random key because that breaks updating over previous installations."
+            exit 1
           fi
+          tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+          echo "Restored debug.keystore fingerprint:"
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -76,6 +72,15 @@ jobs:
       # does not prevent the user from receiving a debug build.
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify Debug APK signature & version
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK"
+          fi
+          cat app/build/outputs/apk/debug/output-metadata.json
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
