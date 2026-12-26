@@ -28,7 +28,9 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Accept SDK licenses & install Android 37 platform
         run: |
@@ -37,8 +39,16 @@ jobs:
           if [ -z "$PLATFORM_PKG" ]; then
             PLATFORM_PKG="platforms;android-37.0"
           fi
-          echo "Installing $PLATFORM_PKG"
-          sdkmanager "$PLATFORM_PKG" || sdkmanager "platforms;android-37"
+          BUILD_TOOLS_PKG=$(sdkmanager --list 2>/dev/null | grep -oE 'build-tools;37\.[0-9]+\.[0-9]+' | sort -V | tail -n 1 || true)
+          if [ -z "$BUILD_TOOLS_PKG" ]; then
+            BUILD_TOOLS_PKG=$(sdkmanager --list 2>/dev/null | grep -oE 'build-tools;36\.[0-9]+\.[0-9]+' | sort -V | tail -n 1 || true)
+          fi
+          echo "Installing $PLATFORM_PKG ${BUILD_TOOLS_PKG:-}"
+          if [ -n "$BUILD_TOOLS_PKG" ]; then
+            sdkmanager "$PLATFORM_PKG" "$BUILD_TOOLS_PKG" || sdkmanager "$PLATFORM_PKG" || sdkmanager "platforms;android-37"
+          else
+            sdkmanager "$PLATFORM_PKG" || sdkmanager "platforms;android-37"
+          fi
 
       - name: Restore debug keystore
         run: |
